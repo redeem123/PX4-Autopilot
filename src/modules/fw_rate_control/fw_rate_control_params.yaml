@@ -134,33 +134,42 @@ parameters:
     FW_RR_FF:
       description:
         short: Roll rate feed forward
-        long: Direct feed forward from rate setpoint to control surface output.
+        long: |
+          Direct feed forward from rate setpoint to torque setpoint.
+          Positive values are scaled linearly with airspeed (damping compensation), negative values
+          quadratically (2-DOF controller).
       type: float
       default: 0.5
       unit: '%/rad/s'
-      min: 0.0
+      min: -10.0
       max: 10.0
       decimal: 2
       increment: 0.05
     FW_PR_FF:
       description:
         short: Pitch rate feed forward
-        long: Direct feed forward from rate setpoint to control surface output
+        long: |
+          Direct feed forward from rate setpoint to torque setpoint.
+          Positive values are scaled linearly with airspeed (damping compensation), negative values
+          quadratically (2-DOF controller).
       type: float
       default: 0.5
       unit: '%/rad/s'
-      min: 0.0
+      min: -10.0
       max: 10.0
       decimal: 2
       increment: 0.05
     FW_YR_FF:
       description:
         short: Yaw rate feed forward
-        long: Direct feed forward from rate setpoint to control surface output
+        long: |
+          Direct feed forward from rate setpoint to torque setpoint.
+          Positive values are scaled linearly with airspeed (damping compensation), negative values
+          quadratically (2-DOF controller).
       type: float
       default: 0.3
       unit: '%/rad/s'
-      min: 0.0
+      min: -10.0
       max: 10.0
       decimal: 2
       increment: 0.05
