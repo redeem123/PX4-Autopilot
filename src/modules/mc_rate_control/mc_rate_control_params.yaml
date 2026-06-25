@@ -236,3 +236,152 @@ parameters:
       max: 10
       unit: Hz
       decimal: 3
+    MC_RATE_CTRL_T:
+      description:
+        short: Rate controller type
+        long: Choose rate controller type. 0 = PID, 1 = Sliding Mode Control (SMC)
+      type: int32
+      default: 0
+      min: 0
+      max: 1
+    MC_SMC_C_R:
+      description:
+        short: Roll SMC sliding surface gain
+      type: float
+      default: 1.0
+      min: 0.1
+      max: 10.0
+    MC_SMC_C_P:
+      description:
+        short: Pitch SMC sliding surface gain
+      type: float
+      default: 1.0
+      min: 0.1
+      max: 10.0
+    MC_SMC_C_Y:
+      description:
+        short: Yaw SMC sliding surface gain
+      type: float
+      default: 1.0
+      min: 0.1
+      max: 10.0
+    MC_SMC_ETA_R:
+      description:
+        short: Roll SMC switching gain
+      type: float
+      default: 0.1
+      min: 0.0
+      max: 2.0
+    MC_SMC_ETA_P:
+      description:
+        short: Pitch SMC switching gain
+      type: float
+      default: 0.1
+      min: 0.0
+      max: 2.0
+    MC_SMC_ETA_Y:
+      description:
+        short: Yaw SMC switching gain
+      type: float
+      default: 0.1
+      min: 0.0
+      max: 2.0
+    MC_SMC_BND_R:
+      description:
+        short: Roll SMC boundary layer
+      type: float
+      default: 0.1
+      min: 0.01
+      max: 1.0
+    MC_SMC_BND_P:
+      description:
+        short: Pitch SMC boundary layer
+      type: float
+      default: 0.1
+      min: 0.01
+      max: 1.0
+    MC_SMC_BND_Y:
+      description:
+        short: Yaw SMC boundary layer
+      type: float
+      default: 0.1
+      min: 0.01
+      max: 1.0
+    MC_SMC_KS_R:
+      description:
+        short: Roll SMC linear sliding gain
+      type: float
+      default: 0.2
+      min: 0.0
+      max: 5.0
+    MC_SMC_KS_P:
+      description:
+        short: Pitch SMC linear sliding gain
+      type: float
+      default: 0.2
+      min: 0.0
+      max: 5.0
+    MC_SMC_KS_Y:
+      description:
+        short: Yaw SMC linear sliding gain
+      type: float
+      default: 0.2
+      min: 0.0
+      max: 5.0
+    MC_SMC_KEQ_R:
+      description:
+        short: Roll SMC equivalent control gain
+      type: float
+      default: 0.15
+      min: 0.0
+      max: 2.0
+    MC_SMC_KEQ_P:
+      description:
+        short: Pitch SMC equivalent control gain
+      type: float
+      default: 0.15
+      min: 0.0
+      max: 2.0
+    MC_SMC_KEQ_Y:
+      description:
+        short: Yaw SMC equivalent control gain
+      type: float
+      default: 0.15
+      min: 0.0
+      max: 2.0
+    MC_SMC_LPF:
+      description:
+        short: Cutoff frequency for SMC sliding surface LPF
+        long: Set to 0 to disable the filter.
+      type: float
+      default: 20.0
+      min: 0.0
+      max: 100.0
+      unit: Hz
+    MC_SMC_SLEW:
+      description:
+        short: SMC maximum torque output slew rate limit
+        long: Set to 0 to disable rate limiting.
+      type: float
+      default: 10.0
+      min: 0.0
+      max: 100.0
+    MC_SMC_WD_ERR:
+      description:
+        short: SMC Watchdog rate error threshold
+        long: If rate tracking error exceeds this threshold for MC_SMC_WD_TOUT seconds, falls back to PID. Set to 0 to disable.
+      type: float
+      default: 1.0
+      min: 0.0
+      max: 5.0
+      unit: rad/s
+    MC_SMC_WD_TOUT:
+      description:
+        short: SMC Watchdog error timeout duration
+      type: float
+      default: 1.0
+      min: 0.1
+      max: 5.0
+      unit: s
+
+

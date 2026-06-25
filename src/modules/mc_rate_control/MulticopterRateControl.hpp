@@ -134,6 +134,9 @@ private:
 
 	AlphaFilter<float> _output_lpf_yaw;
 
+	float _smc_watchdog_time{0.f};
+	orb_advert_t _mavlink_log_pub{nullptr};
+
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::MC_ROLLRATE_P>) _param_mc_rollrate_p,
 		(ParamFloat<px4::params::MC_ROLLRATE_I>) _param_mc_rollrate_i,
@@ -165,6 +168,33 @@ private:
 		(ParamFloat<px4::params::MC_ACRO_SUPEXPO>) _param_mc_acro_supexpo,		/**< superexpo stick curve shape (roll & pitch) */
 		(ParamFloat<px4::params::MC_ACRO_SUPEXPOY>) _param_mc_acro_supexpoy,		/**< superexpo stick curve shape (yaw) */
 
-		(ParamBool<px4::params::MC_BAT_SCALE_EN>) _param_mc_bat_scale_en
+		(ParamBool<px4::params::MC_BAT_SCALE_EN>) _param_mc_bat_scale_en,
+
+		(ParamInt<px4::params::MC_RATE_CTRL_T>) _param_mc_rate_ctrl_t,
+
+		(ParamFloat<px4::params::MC_SMC_C_R>) _param_mc_smc_c_roll,
+		(ParamFloat<px4::params::MC_SMC_C_P>) _param_mc_smc_c_pitch,
+		(ParamFloat<px4::params::MC_SMC_C_Y>) _param_mc_smc_c_yaw,
+
+		(ParamFloat<px4::params::MC_SMC_ETA_R>) _param_mc_smc_eta_roll,
+		(ParamFloat<px4::params::MC_SMC_ETA_P>) _param_mc_smc_eta_pitch,
+		(ParamFloat<px4::params::MC_SMC_ETA_Y>) _param_mc_smc_eta_yaw,
+
+		(ParamFloat<px4::params::MC_SMC_BND_R>) _param_mc_smc_bnd_roll,
+		(ParamFloat<px4::params::MC_SMC_BND_P>) _param_mc_smc_bnd_pitch,
+		(ParamFloat<px4::params::MC_SMC_BND_Y>) _param_mc_smc_bnd_yaw,
+
+		(ParamFloat<px4::params::MC_SMC_KS_R>) _param_mc_smc_ks_roll,
+		(ParamFloat<px4::params::MC_SMC_KS_P>) _param_mc_smc_ks_pitch,
+		(ParamFloat<px4::params::MC_SMC_KS_Y>) _param_mc_smc_ks_yaw,
+
+		(ParamFloat<px4::params::MC_SMC_KEQ_R>) _param_mc_smc_keq_roll,
+		(ParamFloat<px4::params::MC_SMC_KEQ_P>) _param_mc_smc_keq_pitch,
+		(ParamFloat<px4::params::MC_SMC_KEQ_Y>) _param_mc_smc_keq_yaw,
+
+		(ParamFloat<px4::params::MC_SMC_LPF>) _param_mc_smc_lpf,
+		(ParamFloat<px4::params::MC_SMC_SLEW>) _param_mc_smc_slew,
+		(ParamFloat<px4::params::MC_SMC_WD_ERR>) _param_mc_smc_wd_err,
+		(ParamFloat<px4::params::MC_SMC_WD_TOUT>) _param_mc_smc_wd_tout
 	)
 };

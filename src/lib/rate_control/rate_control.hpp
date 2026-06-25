@@ -97,10 +97,33 @@ public:
 				const matrix::Vector3f &angular_accel, const float dt, const bool landed);
 
 	/**
+	 * Set controller type (0 = PID, 1 = SMC)
+	 */
+	void setControllerType(int type) { _controller_type = type; }
+
+	/**
+	 * Set SMC gains
+	 */
+	void setSmcGains(const matrix::Vector3f &c, const matrix::Vector3f &eta, const matrix::Vector3f &bnd,
+			 const matrix::Vector3f &ks, const matrix::Vector3f &keq);
+
+	/**
+	 * Set SMC safeguards (LPF cutoff frequency and Slew rate limit)
+	 */
+	void setSMCSafeguards(float cutoff, float slew) { _smc_lpf_cutoff = cutoff; _smc_slew_max = slew; }
+
+
+	/**
 	 * Set the integral term to 0 to prevent windup
 	 * @see _rate_int
 	 */
-	void resetIntegral() { _rate_int.zero(); }
+	void resetIntegral()
+	{
+		_rate_int.zero();
+		_smc_rate_int.zero();
+		_smc_s_filtered.zero();
+		_smc_last_torque.zero();
+	}
 
 	/**
 	 * Set the integral term to 0 for specific axes
@@ -111,6 +134,9 @@ public:
 	{
 		if (axis < 3) {
 			_rate_int(axis) = 0.f;
+			_smc_rate_int(axis) = 0.f;
+			_smc_s_filtered(axis) = 0.f;
+			_smc_last_torque(axis) = 0.f;
 		}
 	}
 
@@ -122,6 +148,18 @@ public:
 
 private:
 	void updateIntegral(matrix::Vector3f &rate_error, const float dt);
+	matrix::Vector3f updateSMC(const matrix::Vector3f &rate, const matrix::Vector3f &rate_sp, const float dt, const bool landed);
+	void updateSMCIntegral(const matrix::Vector3f &rate_error, const float dt);
+
+	// Controller Type
+	int _controller_type{0};
+
+	// SMC Gains
+	matrix::Vector3f _smc_c;
+	matrix::Vector3f _smc_eta;
+	matrix::Vector3f _smc_bnd;
+	matrix::Vector3f _smc_ks;
+	matrix::Vector3f _smc_keq;
 
 	// Gains
 	matrix::Vector3f _gain_p; ///< rate control proportional gain for all axes x, y, z
@@ -132,8 +170,16 @@ private:
 
 	// States
 	matrix::Vector3f _rate_int; ///< integral term of the rate controller
+	matrix::Vector3f _smc_rate_int; ///< integral term of the SMC controller
+	matrix::Vector3f _smc_s_filtered; ///< filtered sliding surface state
+	matrix::Vector3f _smc_last_torque; ///< last output torque state
+
+	// Safeguards configurations
+	float _smc_lpf_cutoff{20.0f}; ///< Cutoff frequency for sliding surface LPF (Hz)
+	float _smc_slew_max{10.0f}; ///< Maximum torque rate of change per second
 
 	// Feedback from control allocation
 	matrix::Vector<bool, 3> _control_allocator_saturation_negative;
 	matrix::Vector<bool, 3> _control_allocator_saturation_positive;
 };
+
