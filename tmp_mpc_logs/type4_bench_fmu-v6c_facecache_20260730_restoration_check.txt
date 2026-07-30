@@ -1,0 +1,23 @@
+$ param show COM_PREARM_MODE
+param show COM_PREARM_MODE
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x +   COM_PREARM_MODE [299,511] : 2
+
+ 1310/1708 parameters used.
+nsh> [K
+$ listener actuator_armed -n 1
+listener actuator_armed -n 1
+
+TOPIC: actuator_armed
+ actuator_armed
+    timestamp: 923431629 (0.046468 seconds ago)
+    armed: False
+    prearmed: True
+    ready_to_arm: True
+    lockdown: False
+    kill: False
+    termination: False
+    in_esc_calibration_mode: False
+
+nsh> [K
+COM_PREARM_MODE persisted as saved: True

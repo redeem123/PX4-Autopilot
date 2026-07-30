@@ -1,0 +1,6 @@
+param show COM_PREARM_MODE
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x +   COM_PREARM_MODE [299,511] : 2
+
+ 1310/1708 parameters used.
+nsh> [K

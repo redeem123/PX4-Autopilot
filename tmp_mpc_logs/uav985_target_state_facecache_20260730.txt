@@ -1,0 +1,112 @@
+heartbeat base_mode=81 (disarmed)
+$ ver all
+ver all
+HW arch: PX4_FMU_V6C
+HW type: V6C000001
+HW version: 0x000
+HW revision: 0x001
+PX4 git-hash: 4b62891d27f0bf8530113929bbecfdbd8991f966
+PX4 version: Release 0.0.0 (255)
+PX4 git-branch: redeem123/astsmc-ablation-and-rate-control-study
+OS: NuttX
+OS version: Release 3.6.1 (50725375)
+OS git-hash: c32297427a66cc05232988ea633417e97723d278
+Build datetime: Jul 30 2026 14:01:39
+Build uri: localhost
+Build variant: type4baseline
+Toolchain: GNU GCC, 13.2.1 20231009
+PX4GUID: 000600000000323736363133510a004e0033
+MCU: STM32H7[4|5]xxx, rev. V
+nsh> [K
+$ param show COM_PREARM_MODE
+param show COM_PREARM_MODE
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x +   COM_PREARM_MODE [299,511] : 2
+
+ 1310/1708 parameters used.
+nsh> [K
+$ param show MC_RATE_CTRL_T
+param show MC_RATE_CTRL_T
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x +   MC_RATE_CTRL_T [710,1023] : 2
+
+ 1310/1708 parameters used.
+nsh> [K
+$ listener actuator_armed -n 1
+listener actuator_armed -n 1
+
+TOPIC: actuator_armed
+ actuator_armed
+    timestamp: 706524467 (0.221056 seconds ago)
+    armed: False
+    prearmed: True
+    ready_to_arm: True
+    lockdown: False
+    kill: False
+    termination: False
+    in_esc_calibration_mode: False
+
+nsh> [K
+$ listener sensor_selection -n 1
+listener sensor_selection -n 1
+
+TOPIC: sensor_selection
+ sensor_selection
+    timestamp: 443758 (706.328125 seconds ago)
+    accel_device_id: 4259850 (Type: 0x41, SPI:1 (0x00))
+    gyro_device_id: 4325386 (Type: 0x42, SPI:1 (0x00))
+nsh> [K
+$ work_queue status
+work_queue status
+
+Work Queue: 9  threads                          RATE        INTERVAL
+|__ 1) wq:rate_ctrl    
+|   |__ 1) control_allocator                662.6 Hz         1509 us
+|   |__ 2) mc_rate_control                  662.6 Hz         1509 us
+|   |__ 3) pwm_out                          662.1 Hz         1510 us
+|   |__ 4) px4io                            397.7 Hz         2515 us
+|   \__ 5) vehicle_angular_velocity         662.6 Hz         1509 us
+|__ 2) wq:SPI1         
+|   |__ 1) bmi055_accel                     684.8 Hz         1460 us
+|   |__ 2) bmi055_gyro                      666.5 Hz         1500 us
+|   \__ 3) icm42688p                        802.6 Hz         1246 us
+|__ 3) wq:I2C1         
+|   |__ 1) ist8310                           46.7 Hz        21421 us
+|   \__ 2) rgbled_is31fl3195                 38.1 Hz        26271 us
+|__ 4) wq:I2C4         
+|   |__ 1) ist8310                           46.3 Hz        21610 us
+|   \__ 2) ms5611                            92.5 Hz        10805 us
+|__ 5) wq:nav_and_controllers
+|   |__ 1) flight_mode_manager               50.0 Hz        19999 us
+|   |__ 2) land_detector                    111.0 Hz         9006 us
+|   |__ 3) mc_att_control                   222.2 Hz         4501 us
+|   |__ 4) mc_hover_thrust_estimator        111.1 Hz         9001 us
+|   |__ 5) mc_pos_control                   111.0 Hz         9007 us
+|   |__ 6) sensors                          222.2 Hz         4501 us
+|   |__ 7) vehicle_acceleration             228.3 Hz         4380 us
+|   |__ 8) vehicle_air_data                  69.4 Hz        14406 us
+|   |__ 9) vehicle_magnetometer              46.7 Hz        21421 us
+|   \__10) vehicle_optical_flow             200.8 Hz         4980 us
+|__ 6) wq:INS0         
+|   |__ 1) ekf2                             222.2 Hz         4501 us
+|   |__ 2) vehicle_imu                      200.7 Hz         4984 us
+|   \__ 3) vehicle_imu                      222.7 Hz         4491 us
+|__ 7) wq:hp_default   
+|   |__ 1) battery_status                   100.0 Hz        10000 us
+|   |__ 2) board_adc                        100.0 Hz        10000 us (10000 us)
+|   |__ 3) manual_control                     7.3 Hz       137113 us
+|   |__ 4) mc_autotune_attitude_control     662.6 Hz         1509 us
+|   |__ 5) rc_update                         44.4 Hz        22503 us
+|   \__ 6) tone_alarm                         0.0 Hz     35334532 us
+|__ 8) wq:uavcan       
+|   |__ 1) uavcan                           333.3 Hz         3000 us (3000 us)
+|   |__ 2) uavcan-actuators-esc               3.3 Hz       299833 us (300000 us)
+|   \__ 3) uavcan-actuators-servo             3.3 Hz       299836 us (300000 us)
+\__ 9) wq:lp_default   
+    |__ 1) cdcacm_autostart                   2.0 Hz       499879 us
+    |__ 2) gyro_calibration                  50.0 Hz        20000 us (20000 us)
+    |__ 3) load_mon                           2.0 Hz       499792 us (500000 us)
+    |__ 4) mag_bias_estimator                50.0 Hz        19999 us (20000 us)
+    |__ 5) parameters                         0.0 Hz            0 us
+    \__ 6) send_event                        30.0 Hz        33332 us (33333 us)
+nsh> [K

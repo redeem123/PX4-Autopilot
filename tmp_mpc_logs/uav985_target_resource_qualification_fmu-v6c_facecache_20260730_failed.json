@@ -1,0 +1,331 @@
+{
+  "benchmark": {
+    "aggregate": {
+      "benchmark_runtime_percent": 3.87,
+      "benchmark_runtime_us": 235357,
+      "conservative_margin_us": -33,
+      "deadline_components": {
+        "fixed_deadline_misses": 7,
+        "publication_overlap_misses": 0,
+        "skipped_publications": 0,
+        "solver_deadline_misses": 5
+      },
+      "peak_cpu_percent": 56.2,
+      "peak_ram_percent": 34.7,
+      "runtime_interval_us": 6074308,
+      "stack_free_bytes": 1516,
+      "stack_reserve_required_bytes": 988,
+      "stack_total_bytes": 3952,
+      "stack_used_bytes": 2436,
+      "wq_rate_ctrl_runtime_percent": 6.3,
+      "wq_rate_ctrl_runtime_us": 382971
+    },
+    "baseline": {
+      "cpu_percent": 47.1,
+      "ram_percent": 33.4
+    },
+    "command": "type4_bench -n 1000",
+    "configured_period_us": 1250,
+    "configured_rate_hz": 800,
+    "observed_gyro_interval_us": {
+      "maximum": 7501,
+      "median": 1500,
+      "minimum": 1452,
+      "p95": 1547,
+      "p99": 1548
+    },
+    "resource_limits": {
+      "cpu_percent": 95.0,
+      "ram_percent": 95.0
+    },
+    "scenarios": {
+      "feasible": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 1109,
+        "fixed_deadline_misses": 2,
+        "iterations": {
+          "maximum": 53,
+          "median": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "linear_solves": 1097,
+        "publication_overlap_misses": 0,
+        "samples": 1000,
+        "skipped_publications": 0,
+        "solve_us": {
+          "maximum": 223,
+          "median": 28,
+          "p95": 32,
+          "p99": 35
+        },
+        "solver_deadline_misses": 0,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 995,
+          "percent": 99.6
+        },
+        "worst_normalized_kkt": 1.61e-08,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 1132
+      },
+      "near-degenerate": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 1242,
+        "fixed_deadline_misses": 2,
+        "iterations": {
+          "maximum": 70,
+          "median": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "linear_solves": 449,
+        "publication_overlap_misses": 0,
+        "samples": 1000,
+        "skipped_publications": 0,
+        "solve_us": {
+          "maximum": 344,
+          "median": 23,
+          "p95": 27,
+          "p99": 30
+        },
+        "solver_deadline_misses": 1,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 990,
+          "percent": 99.1
+        },
+        "worst_normalized_kkt": 7.42e-09,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 891
+      },
+      "rapidly-switching": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 10610,
+        "fixed_deadline_misses": 2,
+        "iterations": {
+          "maximum": 80,
+          "median": 4,
+          "p95": 37,
+          "p99": 37
+        },
+        "linear_solves": 8378,
+        "publication_overlap_misses": 0,
+        "samples": 1000,
+        "skipped_publications": 0,
+        "solve_us": {
+          "maximum": 353,
+          "median": 41,
+          "p95": 188,
+          "p99": 193
+        },
+        "solver_deadline_misses": 3,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 0,
+          "percent": 0.0
+        },
+        "worst_normalized_kkt": 6.9e-09,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 866
+      },
+      "saturated": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 1105,
+        "fixed_deadline_misses": 1,
+        "iterations": {
+          "maximum": 80,
+          "median": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "linear_solves": 995,
+        "publication_overlap_misses": 0,
+        "samples": 1000,
+        "skipped_publications": 0,
+        "solve_us": {
+          "maximum": 345,
+          "median": 24,
+          "p95": 27,
+          "p99": 29
+        },
+        "solver_deadline_misses": 1,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 998,
+          "percent": 99.9
+        },
+        "worst_normalized_kkt": 5.83e-09,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 566
+      }
+    },
+    "solver_budget_us": 250,
+    "terminal_result": "Phase-1 timing/resource gate failed"
+  },
+  "comparison_to_previous_failed_attempt": {
+    "accounting_semantics_changed": true,
+    "note": "the previous record used the superseded skipped-release/loop-miss labels, so only the rapidly-switching solver statistics are directly comparable",
+    "previous_qualification_id": "uav985-fmu-v6c-type4-bench-29f941e4",
+    "previous_qualification_sha256": "cc3ddf3eeca4ed821d30b5c2fa09eee39a154278cd388a0bd241d7e0430d9473",
+    "rapidly_switching": {
+      "current": {
+        "faces_evaluated": 10610,
+        "iterations_median": 4,
+        "iterations_p95": 37,
+        "solve_us_maximum": 353,
+        "solve_us_median": 41,
+        "solve_us_p95": 188,
+        "solver_deadline_misses": 3
+      },
+      "previous": {
+        "faces_evaluated": 43642,
+        "iterations_median": 35,
+        "iterations_p95": 78,
+        "solve_us_maximum": 366,
+        "solve_us_median": 166,
+        "solve_us_p95": 344,
+        "solver_deadline_misses": 325
+      }
+    }
+  },
+  "disposition": {
+    "freeze_eligible": false,
+    "reason": "the frozen zero-deadline-miss resource gate and the benchmark internal Phase-1 gate both failed",
+    "target_resource_qualification_passed": false
+  },
+  "evidence": {
+    "evidence_sha256": "b91845144d29bbd5ece9daf730cf2effd7dbcded4cdb5634040d4d41623b707b",
+    "pre_benchmark_target_state": {
+      "bytes": 4729,
+      "path": "uav985_target_state_facecache_20260730.txt",
+      "sha256": "973869e35cff8f15c38b348a21f8b72ec5489bf815227561c069701e7aeac7b7"
+    },
+    "raw_transcript": {
+      "bytes": 3540,
+      "path": "type4_bench_fmu-v6c_facecache_20260730_failed.txt",
+      "sha256": "b91845144d29bbd5ece9daf730cf2effd7dbcded4cdb5634040d4d41623b707b"
+    },
+    "restoration_shell_check": {
+      "bytes": 535,
+      "path": "type4_bench_fmu-v6c_facecache_20260730_restoration_check.txt",
+      "sha256": "c8b4e52c3e8bcbf13efb10a4f16533863d6500866129e606e67406ce2a533617"
+    }
+  },
+  "frozen_resource_gate_results": [
+    {
+      "gate_id": "target-deadline-misses",
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+      "metric": "target.deadline_misses",
+      "observed": 12.0,
+      "operator": "==",
+      "passed": false,
+      "scope": "resource",
+      "status": "fail",
+      "threshold": 0,
+      "unit": "events"
+    },
+    {
+      "gate_id": "target-cycle-max",
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+      "metric": "target.mc_rate_control_cycle_max",
+      "observed": 353.0,
+      "operator": "<=",
+      "passed": true,
+      "scope": "resource",
+      "status": "pass",
+      "threshold": 500.0,
+      "unit": "us"
+    },
+    {
+      "gate_id": "target-stack-free",
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+      "metric": "target.wq_rate_ctrl_stack_free",
+      "observed": 1516.0,
+      "operator": ">=",
+      "passed": true,
+      "scope": "resource",
+      "status": "pass",
+      "threshold": 512.0,
+      "unit": "bytes"
+    }
+  ],
+  "frozen_resource_gates_passed": false,
+  "limitations": [
+    "This is failed target evidence and cannot be promoted to a passing freeze.",
+    "No canonical Mode 0, Mode 2, or Mode 3 parameter card was installed for this allocator-only benchmark.",
+    "MC_RATE_CTRL_T was 2 during this run; the benchmark exercises the allocator library directly and does not depend on the active rate controller.",
+    "The remaining solver-budget outliers are rare maxima with medians far below budget and have not yet been attributed to preemption versus computation.",
+    "The fixed 1250 us sample-to-completion deadline is not reachable at the observed ~1500 us publication cadence and requires a separate decision before any freeze."
+  ],
+  "metric_mapping": {
+    "target.deadline_misses": {
+      "components": {
+        "fixed_deadline_misses": 7,
+        "publication_overlap_misses": 0,
+        "skipped_publications": 0,
+        "solver_deadline_misses": 5
+      },
+      "formula": "sum(skipped_publications + solver_deadline_misses + fixed_deadline_misses + publication_overlap_misses) across all scenarios",
+      "limitation": "fixed_deadline_misses use the configured 1250 us stress period while the selected BMI055 gyro publishes every ~1500 us, so this counter is a stress metric and is not flight-representative",
+      "value": 12
+    },
+    "target.mc_rate_control_cycle_max": {
+      "limitation": "type4_bench measures allocator solve time, not the complete mc_rate_control callback",
+      "source": "maximum allocator solve time across all scenarios",
+      "value": 353
+    },
+    "target.wq_rate_ctrl_stack_free": {
+      "source": "captured wq:rate_ctrl stack free bytes",
+      "value": 1516
+    }
+  },
+  "metrics": {
+    "target.deadline_misses": 12,
+    "target.mc_rate_control_cycle_max": 353,
+    "target.wq_rate_ctrl_stack_free": 1516
+  },
+  "qualification_id": "uav985-fmu-v6c-type4-bench-facecache-966a48b6",
+  "qualification_sha256": "af29d2dee21b4fb788be8f094b2ae3fa3d7aeea1afa13aecfeac2498c99957e1",
+  "restoration_proof": {
+    "COM_PREARM_MODE": {
+      "type": 6,
+      "value": 2
+    },
+    "full_parameter_snapshot_unchanged": null,
+    "limitation": "no full typed parameter snapshot was captured for this run; only COM_PREARM_MODE was changed and it is confirmed restored and saved",
+    "method": "read-only NuttX shell verification",
+    "prearmed_restored": true,
+    "saved_to_storage": true
+  },
+  "schema_id": "uav985-target-resource-qualification",
+  "schema_version": 1,
+  "status": "failed",
+  "study": {
+    "gate_profile_id": "absolute-flight-gates-v1",
+    "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+    "study_definition_sha256": "874c86af0e379437f332d87e2c729c8470be52a4bf29cdd87fcc55131229ed9e",
+    "study_id": "uav985-rate-control-study-v1"
+  },
+  "target": {
+    "actuator_output": {
+      "published_by_benchmark": false,
+      "source": "type4_bench contract"
+    },
+    "battery_state": {
+      "battery_removed": true,
+      "source": "operator_assertion"
+    },
+    "board": "px4_fmu-v6c_type4baseline",
+    "build_datetime": "Jul 30 2026 14:01:39",
+    "build_variant": "type4baseline",
+    "firmware_artifact_sha256": "966a48b6941c80cefc74e2269de727a54cd834507d25ea323d5bd9d058b70950",
+    "firmware_bin_sha256": "93616c947d465c7e82eb8a4c8a1de3a867a6a43ab7ae52e871267053eff939a3",
+    "git_sha": "4b62891d27f0bf8530113929bbecfdbd8991f966",
+    "git_sha_is_ambiguous": true,
+    "git_sha_note": "the recent-face allocator cache and benchmark accounting changes are uncommitted, so the reported git hash does not distinguish this build; the firmware artifact SHA-256 does"
+  }
+}

@@ -1,0 +1,83 @@
+$ listener actuator_armed -n 1
+listener actuator_armed -n 1
+
+TOPIC: actuator_armed
+ actuator_armed
+    timestamp: 861751583 (0.408010 seconds ago)
+    armed: False
+    prearmed: True
+    ready_to_arm: True
+    lockdown: False
+    kill: False
+    termination: False
+    in_esc_calibration_mode: False
+
+nsh> [K
+$ param show COM_PREARM_MODE
+param show COM_PREARM_MODE
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x +   COM_PREARM_MODE [299,511] : 2
+
+ 1310/1708 parameters used.
+nsh> [K
+$ param set COM_PREARM_MODE 0
+param set COM_PREARM_MODE 0
++ COM_PREARM_MODE: curr: 2 -> new: 0
+nsh> 
+$ listener actuator_armed -n 1
+[Klistener actuator_armed -n 1
+
+TOPIC: actuator_armed
+ actuator_armed
+    timestamp: 862693516 (0.505030 seconds ago)
+    armed: False
+    prearmed: False
+    ready_to_arm: True
+    lockdown: False
+    kill: False
+    termination: False
+    in_esc_calibration_mode: False
+
+nsh> [K
+$ type4_bench -n 1000
+type4_bench -n 1000
+INFO  [type4_bench] CA_R0_SLEW=0.000 s; benchmark traversal=0.500 s (fallback)
+INFO  [type4_bench] CA_R1_SLEW=0.000 s; benchmark traversal=0.500 s (fallback)
+INFO  [type4_bench] CA_R2_SLEW=0.000 s; benchmark traversal=0.500 s (fallback)
+INFO  [type4_bench] CA_R3_SLEW=0.000 s; benchmark traversal=0.500 s (fallback)
+INFO  [type4_bench] Phase-1 allocator gate: rate=800 Hz period=1250 us gyro_us=1452/1500/1547/1548/7501 budget=250 us
+INFO  [type4_bench] baseline CPU=47.1% RAM=33.4% limits=95.0%/95.0%
+INFO  [type4_bench] feasible          n=1000 solve_us=28/32/35/223 iter=1/1/1/53 warm=995/999 99.6%
+INFO  [type4_bench]   faces=1109 linear=1097 wake_worst=1132 us skipped=0 solve_miss=0 fixed_miss=2 overlap=0
+INFO  [type4_bench]   kkt=1.61e-08 primal=0
+ERROR [type4_bench] feasible scenario failed predeclared timing/deadline gate
+INFO  [type4_bench] saturated         n=1000 solve_us=24/27/29/345 iter=1/1/1/80 warm=998/999 99.9%
+INFO  [type4_bench]   faces=1105 linear=995 wake_worst=566 us skipped=0 solve_miss=1 fixed_miss=1 overlap=0
+INFO  [type4_bench]   kkt=5.83e-09 primal=0
+ERROR [type4_bench] saturated scenario failed predeclared timing/deadline gate
+INFO  [type4_bench] near-degenerate   n=1000 solve_us=23/27/30/344 iter=1/1/1/70 warm=990/999 99.1%
+INFO  [type4_bench]   faces=1242 linear=449 wake_worst=891 us skipped=0 solve_miss=1 fixed_miss=2 overlap=0
+INFO  [type4_bench]   kkt=7.42e-09 primal=0
+ERROR [type4_bench] near-degenerate scenario failed predeclared timing/deadline gate
+INFO  [type4_bench] rapidly-switching n=1000 solve_us=41/188/193/353 iter=4/37/37/80 warm=0/999 0.0%
+INFO  [type4_bench]   faces=10610 linear=8378 wake_worst=866 us skipped=0 solve_miss=3 fixed_miss=2 overlap=0
+INFO  [type4_bench]   kkt=6.9e-09 primal=0
+ERROR [type4_bench] rapidly-switching scenario failed predeclared timing/deadline gate
+INFO  [type4_bench] runtime interval=6074308 us wq:rate_ctrl=382971 us 6.30% benchmark=235357 us 3.87%
+INFO  [type4_bench] stack used/free/total=2436/1516/3952 bytes reserve_required=988 bytes
+INFO  [type4_bench] peak CPU=56.2% RAM=34.7% conservative margin=-33 us
+hrt latency delta: <=1:11632 <=2:416 <=5:497 <=10:58 <=20:1 <=50:0 <=100:0 <=1000:0 >1000:0
+ERROR [type4_bench] Phase-1 timing/resource gate failed
+nsh> [K
+$ param set COM_PREARM_MODE 2
+param set COM_PREARM_MODE 2
+  COM_PREARM_MODE: curr: 0 -> new: 2
+nsh> 
+$ param show COM_PREARM_MODE
+[Kparam show COM_PREARM_MODE
+Symbols: x = used, + = saved, * = unsaved, l = locked
+x *   COM_PREARM_MODE [299,511] : 2
+
+ 1310/1708 parameters used.
+nsh> [K
+COM_PREARM_MODE restored to 2: True

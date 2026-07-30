@@ -1,0 +1,299 @@
+{
+  "benchmark": {
+    "aggregate": {
+      "benchmark_runtime_percent": 5.83,
+      "benchmark_runtime_us": 365225,
+      "conservative_margin_us": -429,
+      "deadline_components": {
+        "loop_deadline_misses": 4,
+        "skipped_releases": 12,
+        "solver_deadline_misses": 327
+      },
+      "peak_cpu_percent": 61.7,
+      "peak_ram_percent": 34.7,
+      "runtime_interval_us": 6260942,
+      "stack_free_bytes": 1580,
+      "stack_reserve_required_bytes": 988,
+      "stack_total_bytes": 3952,
+      "stack_used_bytes": 2372,
+      "wq_rate_ctrl_runtime_percent": 6.19,
+      "wq_rate_ctrl_runtime_us": 387443
+    },
+    "baseline": {
+      "cpu_percent": 48.7,
+      "ram_percent": 34.7
+    },
+    "command": "type4_bench -n 1000",
+    "configured_period_us": 1250,
+    "configured_rate_hz": 800,
+    "observed_gyro_interval_us": {
+      "maximum": 1549,
+      "median": 1500,
+      "minimum": 1451,
+      "p95": 1547,
+      "p99": 1548
+    },
+    "resource_limits": {
+      "cpu_percent": 95.0,
+      "ram_percent": 95.0
+    },
+    "scenarios": {
+      "feasible": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 1103,
+        "iterations": {
+          "maximum": 53,
+          "median": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "linear_solves": 1094,
+        "loop_deadline_misses": 1,
+        "samples": 1000,
+        "skipped_releases": 4,
+        "solve_us": {
+          "maximum": 228,
+          "median": 28,
+          "p95": 32,
+          "p99": 35
+        },
+        "solver_deadline_misses": 0,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 995,
+          "percent": 99.6
+        },
+        "worst_normalized_kkt": 1.61e-08,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 1388
+      },
+      "near-degenerate": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 1232,
+        "iterations": {
+          "maximum": 70,
+          "median": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "linear_solves": 438,
+        "loop_deadline_misses": 1,
+        "samples": 1000,
+        "skipped_releases": 4,
+        "solve_us": {
+          "maximum": 359,
+          "median": 22,
+          "p95": 27,
+          "p99": 31
+        },
+        "solver_deadline_misses": 1,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 991,
+          "percent": 99.2
+        },
+        "worst_normalized_kkt": 7.42e-09,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 1348
+      },
+      "rapidly-switching": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 43642,
+        "iterations": {
+          "maximum": 80,
+          "median": 35,
+          "p95": 78,
+          "p99": 80
+        },
+        "linear_solves": 38684,
+        "loop_deadline_misses": 1,
+        "samples": 1000,
+        "skipped_releases": 2,
+        "solve_us": {
+          "maximum": 366,
+          "median": 166,
+          "p95": 344,
+          "p99": 349
+        },
+        "solver_deadline_misses": 325,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 0,
+          "percent": 0.0
+        },
+        "worst_normalized_kkt": 6.9e-09,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 1514
+      },
+      "saturated": {
+        "benchmark_internal_gate_passed": false,
+        "faces_evaluated": 1105,
+        "iterations": {
+          "maximum": 80,
+          "median": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "linear_solves": 995,
+        "loop_deadline_misses": 1,
+        "samples": 1000,
+        "skipped_releases": 2,
+        "solve_us": {
+          "maximum": 341,
+          "median": 24,
+          "p95": 27,
+          "p99": 29
+        },
+        "solver_deadline_misses": 1,
+        "warm_start": {
+          "attempts": 999,
+          "hits": 998,
+          "percent": 99.9
+        },
+        "worst_normalized_kkt": 5.83e-09,
+        "worst_primal_residual": 0.0,
+        "worst_release_lateness_us": 997
+      }
+    },
+    "solver_budget_us": 250,
+    "terminal_result": "Phase-1 timing/resource gate failed"
+  },
+  "disposition": {
+    "freeze_eligible": false,
+    "reason": "one or more frozen resource gates and the benchmark internal Phase-1 gate failed",
+    "target_resource_qualification_passed": false
+  },
+  "evidence": {
+    "evidence_sha256": "29f941e4fde66bf5838f8fc5f9bbe38832cf6aaca9386b46bd6ba96b1a6235d1",
+    "post_benchmark_full_parameter_receipt": {
+      "file_sha256": "99501d370efa9f1ee01dfea233ae40151cf8b305dee0427245113505d567ae44",
+      "full_parameter_sha256": "b5bd65f05a1c963f959f4d208396bc172c488f31702854dcbb1d47190385252b",
+      "path": "uav985-hardware-inspection-post-type4-bench.json",
+      "receipt_sha256": "6b6e9d1c3ac1edc3581b1c74fc464a63081bac51698cc8cd1522c05ac9b3a3ca"
+    },
+    "pre_benchmark_full_parameter_receipt": {
+      "file_sha256": "02d1d04801bc10cae65b7ebadfded1e7336b37fe975cef6958c80de87ce48bd6",
+      "full_parameter_sha256": "b5bd65f05a1c963f959f4d208396bc172c488f31702854dcbb1d47190385252b",
+      "path": "uav985-hardware-inspection-mode3-final-post-format.json",
+      "receipt_sha256": "062a6be0e6d778e59526d9ce2db7de0d3ef44a601c537ccc588625db4acdf0bc"
+    },
+    "raw_transcript": {
+      "bytes": 3413,
+      "path": "type4-bench-prearm-override-raw.txt",
+      "sha256": "29f941e4fde66bf5838f8fc5f9bbe38832cf6aaca9386b46bd6ba96b1a6235d1"
+    },
+    "restoration_shell_check": {
+      "bytes": 154,
+      "path": "com-prearm-restoration-check.txt",
+      "sha256": "2f0b76696474105f3a63e17f4632248e1defdd4ca2bcf1daf0c22100ec7cd082"
+    }
+  },
+  "frozen_resource_gate_results": [
+    {
+      "gate_id": "target-deadline-misses",
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+      "metric": "target.deadline_misses",
+      "observed": 343.0,
+      "operator": "==",
+      "passed": false,
+      "scope": "resource",
+      "status": "fail",
+      "threshold": 0,
+      "unit": "events"
+    },
+    {
+      "gate_id": "target-cycle-max",
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+      "metric": "target.mc_rate_control_cycle_max",
+      "observed": 366.0,
+      "operator": "<=",
+      "passed": true,
+      "scope": "resource",
+      "status": "pass",
+      "threshold": 500.0,
+      "unit": "us"
+    },
+    {
+      "gate_id": "target-stack-free",
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+      "metric": "target.wq_rate_ctrl_stack_free",
+      "observed": 1580.0,
+      "operator": ">=",
+      "passed": true,
+      "scope": "resource",
+      "status": "pass",
+      "threshold": 512.0,
+      "unit": "bytes"
+    }
+  ],
+  "frozen_resource_gates_passed": false,
+  "limitations": [
+    "This is failed target evidence and cannot be promoted to a passing freeze.",
+    "No canonical Mode 0, Mode 2, or Mode 3 parameter card was installed for this allocator-only benchmark.",
+    "The observed gyro median interval differs from the configured period and remains under diagnosis."
+  ],
+  "metric_mapping": {
+    "target.deadline_misses": {
+      "components": {
+        "loop_deadline_misses": 4,
+        "skipped_releases": 12,
+        "solver_deadline_misses": 327
+      },
+      "formula": "sum(skipped_releases + solver_deadline_misses + loop_deadline_misses) across all scenarios",
+      "limitation": "component counters may overlap; zero/nonzero gate outcome is invariant to deduplication",
+      "value": 343
+    },
+    "target.mc_rate_control_cycle_max": {
+      "limitation": "type4_bench measures allocator solve time, not the complete mc_rate_control callback",
+      "source": "maximum allocator solve time across all scenarios",
+      "value": 366
+    },
+    "target.wq_rate_ctrl_stack_free": {
+      "source": "captured wq:rate_ctrl stack free bytes",
+      "value": 1580
+    }
+  },
+  "metrics": {
+    "target.deadline_misses": 343,
+    "target.mc_rate_control_cycle_max": 366,
+    "target.wq_rate_ctrl_stack_free": 1580
+  },
+  "qualification_id": "uav985-fmu-v6c-type4-bench-29f941e4",
+  "qualification_sha256": "cc3ddf3eeca4ed821d30b5c2fa09eee39a154278cd388a0bd241d7e0430d9473",
+  "restoration_proof": {
+    "COM_PREARM_MODE": {
+      "type": 6,
+      "value": 2
+    },
+    "changed_parameter_count": 0,
+    "changed_parameters": [],
+    "full_parameter_snapshot_unchanged": true,
+    "parameter_count_after": 1310,
+    "parameter_count_before": 1310
+  },
+  "schema_id": "uav985-target-resource-qualification",
+  "schema_version": 1,
+  "status": "failed",
+  "study": {
+    "gate_profile_id": "absolute-flight-gates-v1",
+    "gate_profile_sha256": "7cf32baf8332d257a9a06e0ea5e4e2bde4261d0109e9f54d001f2cf3967474d9",
+    "study_definition_sha256": "874c86af0e379437f332d87e2c729c8470be52a4bf29cdd87fcc55131229ed9e",
+    "study_id": "uav985-rate-control-study-v1"
+  },
+  "target": {
+    "actuator_output": {
+      "published_by_benchmark": false,
+      "source": "type4_bench contract"
+    },
+    "battery_state": {
+      "battery_removed": true,
+      "source": "operator_assertion"
+    },
+    "board": "px4_fmu-v6c_type4baseline",
+    "firmware_artifact_sha256": "48a90b62d60fbf4e1c4d25352c8947f6f6b1833bc6e16d02d81f2eb332fa2edc",
+    "git_sha": "4b62891d27f0bf8530113929bbecfdbd8991f966"
+  }
+}
