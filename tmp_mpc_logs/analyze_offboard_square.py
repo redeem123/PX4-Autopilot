@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 import argparse
+import math
+import sys
 from pathlib import Path
 
 import numpy as np
 from pyulog import ULog
+
+TOOLS_DIR = Path(__file__).resolve().parents[1] / "Tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import uav985_rate_control_study as study
 
 
 OFFBOARD_NAV_STATE = 14
@@ -28,6 +36,61 @@ def dataset(ulog, name):
 
 def optional_dataset(ulog, name):
     return next((data.data for data in ulog.data_list if data.name == name), None)
+
+
+def ulog_logging_check(ulog, controller_type, document=None):
+    profile = study.resolve_logging_profile(document)
+    available_topics = sorted({data.name for data in ulog.data_list})
+    required_topics = list(profile["required_topics"])
+
+    if int(controller_type) == 2:
+        required_topics.extend(profile["mode2_required_topics"])
+
+    elif int(controller_type) == 3:
+        required_topics.extend(profile["mode3_required_topics"])
+
+    required_topics = sorted(set(required_topics))
+    missing_topics = sorted(set(required_topics) - set(available_topics))
+    actual_profile = ulog.initial_parameters.get("SDLOG_PROFILE")
+    return {
+        "logging_profile_sha256": profile["logging_profile_sha256"],
+        "required_topics": required_topics,
+        "available_topics": available_topics,
+        "missing_topics": missing_topics,
+        "expected_SDLOG_PROFILE": profile["SDLOG_PROFILE"],
+        "logged_SDLOG_PROFILE": (
+            int(actual_profile) if actual_profile is not None else None
+        ),
+        "passed": (
+            not missing_topics
+            and actual_profile is not None
+            and int(actual_profile) == int(profile["SDLOG_PROFILE"])
+        ),
+    }
+
+
+def ulog_firmware_metadata(ulog):
+    metadata = getattr(ulog, "msg_info_dict", {}) or {}
+    aliases = {
+        "sys_name": ("sys_name",),
+        "ver_hw": ("ver_hw",),
+        "ver_hw_subtype": ("ver_hw_subtype",),
+        "ver_sw": ("ver_sw", "ver_sw_git"),
+        "ver_sw_release": ("ver_sw_release",),
+        "build_uri": ("build_uri",),
+        "build_git_version": ("build_git_version", "ver_sw_git"),
+        "build_date": ("build_date",),
+        "time_ref_utc": ("time_ref_utc",),
+    }
+    result = {}
+
+    for canonical_name, source_names in aliases.items():
+        for source_name in source_names:
+            if source_name in metadata:
+                result[canonical_name] = finite_json_value(metadata[source_name])
+                break
+
+    return result
 
 
 def stats(values):
@@ -159,10 +222,90 @@ def torque_limit_prefix(controller_type):
         3: "MC_AST_TMAX",
     }
 
+    if controller_type == 0:
+        return None
+
     if controller_type not in prefixes:
         raise RuntimeError(f"unsupported rate controller type {controller_type}")
 
     return prefixes[controller_type]
+
+
+def primary_card_for_controller(controller_type, document=None):
+    document = study.load_study_definition() if document is None else document
+    protocol = study.resolve_protocol("primary-native-v1", document)
+    cards = [
+        study.resolve_card(card_id, document, protocol["protocol_id"])
+        for card_id in protocol["card_ids"]
+    ]
+    matches = [card for card in cards if int(card["controller_type"]) == int(controller_type)]
+
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"primary protocol does not have exactly one card for controller {controller_type}"
+        )
+
+    return matches[0]
+
+
+def canonical_torque_limits(controller_type, card=None, document=None):
+    if int(controller_type) == 1:
+        return None
+    card = primary_card_for_controller(controller_type, document) if card is None else card
+    envelope = study.effective_torque_envelope(card)["normalized_torque"]
+    return np.array(
+        [max(abs(value) for value in envelope[suffix]) for suffix in study.AXES],
+        dtype=float,
+    )
+
+
+def causal_high_pass_residual(timestamps, values, cutoff_hz):
+    timestamps = np.asarray(timestamps, dtype=float)
+    values = np.asarray(values, dtype=float)
+
+    if values.ndim == 1:
+        values = values[:, np.newaxis]
+
+    if len(values) == 0 or cutoff_hz <= 0.0:
+        return np.full_like(values, np.nan, dtype=float)
+
+    residual = np.zeros_like(values, dtype=float)
+    low_pass = values[0].copy()
+    time_constant = 1.0 / (2.0 * np.pi * cutoff_hz)
+
+    for index in range(1, len(values)):
+        dt = np.clip(timestamps[index] - timestamps[index - 1], 1e-5, 0.1)
+        alpha = dt / (time_constant + dt)
+        low_pass += alpha * (values[index] - low_pass)
+        residual[index] = values[index] - low_pass
+
+    return residual
+
+
+def primary_rate_tracking_endpoint(rate_errors):
+    rate_errors = np.asarray(rate_errors, dtype=float)
+    valid = np.isfinite(rate_errors[:, :2]).all(axis=1)
+
+    if not np.any(valid):
+        return np.nan
+
+    return float(np.sqrt(np.mean(np.sum(rate_errors[valid, :2] ** 2, axis=1) / 2.0)))
+
+
+def primary_hf_torque_endpoint(timestamps, torques, cutoff_hz):
+    timestamps = np.asarray(timestamps, dtype=float)
+    torques = np.asarray(torques, dtype=float)
+    valid = np.isfinite(timestamps) & np.isfinite(torques[:, :2]).all(axis=1)
+
+    if np.sum(valid) < 2:
+        return np.nan
+
+    timestamps = timestamps[valid]
+    torques = torques[valid, :2]
+    if np.any(np.diff(timestamps) <= 0.0):
+        return np.nan
+    residual = causal_high_pass_residual(timestamps, torques, cutoff_hz)
+    return float(np.sqrt(np.mean(np.sum(residual ** 2, axis=1) / 2.0)))
 
 
 def torque_variation_metrics(timestamps, values, cutoff_hz):
@@ -478,6 +621,10 @@ def analyze_astsmc_diagnostics(
         "controller_type_fraction": np.nan,
         "astsmc_valid_fraction": np.nan,
         "configuration_valid_fraction": np.nan,
+        "ablation_mask": None,
+        "ablation_mask_expected": None,
+        "ablation_mask_constant": False,
+        "ablation_mask_matches_parameter": False,
         "runtime_fault_latched": False,
         "runtime_fault_reason": 0,
         "ground_containment_active_count": 0,
@@ -528,6 +675,10 @@ def analyze_astsmc_diagnostics(
 
     if astsmc_safety_status is None:
         result["missing_fields"] = ["astsmc_safety_status"]
+        return result
+
+    if "abl" not in astsmc_status:
+        result["missing_fields"] = ["astsmc_status.abl"]
         return result
 
     required_sources = (
@@ -610,6 +761,18 @@ def analyze_astsmc_diagnostics(
         result["configuration_valid_fraction"] = fraction(
             astsmc_status["configuration_valid"][status_window]
         )
+        masks = astsmc_status["abl"][status_window].astype(np.uint32)
+        unique_masks = np.unique(masks)
+        result["ablation_mask_constant"] = len(unique_masks) == 1
+        result["ablation_mask"] = int(unique_masks[0]) if len(unique_masks) == 1 else None
+        expected_mask = parameters.get("MC_AST_ABL")
+
+        if expected_mask is not None and math.isfinite(float(expected_mask)):
+            result["ablation_mask_expected"] = int(expected_mask)
+            result["ablation_mask_matches_parameter"] = bool(
+                result["ablation_mask_constant"]
+                and result["ablation_mask"] == result["ablation_mask_expected"]
+            )
 
     if np.any(safety_window):
         result["runtime_fault_latched"] = bool(
@@ -1129,45 +1292,36 @@ def analyze_astsmc_diagnostics(
         and result["controller_type_fraction"] == 1.0
         and result["astsmc_valid_fraction"] == 1.0
         and result["configuration_valid_fraction"] == 1.0
+        and result["ablation_mask_constant"]
+        and result["ablation_mask_matches_parameter"]
     )
     return result
 
 
-def logged_controller_parameters(ulog, at_timestamp_s=None):
-    names = [
-        "MC_RATE_CTRL_T", "MC_BAT_SCALE_EN", "SDLOG_PROFILE",
-        "MC_MSMC_CFG", "MC_AST_CFG", "MIS_TKO_ALT_MAX",
-        "MC_MPC_J_R", "MC_MPC_J_P", "MC_MPC_J_Y",
-        "MC_MPC_EFF_R", "MC_MPC_EFF_P", "MC_MPC_EFF_Y",
-        "MC_MPC_Q_R", "MC_MPC_Q_P", "MC_MPC_Q_Y",
-        "MC_MPC_R_R", "MC_MPC_R_P", "MC_MPC_R_Y",
-        "MC_MPC_DU_R", "MC_MPC_DU_P", "MC_MPC_DU_Y",
-        "MC_MPC_TAU", "MC_MPC_HORIZON", "MC_MPC_SLEW", "MC_MPC_GYRO",
-        "MC_MPC_TMAX_R", "MC_MPC_TMAX_P", "MC_MPC_TMAX_Y",
-        "MC_AST_J_R", "MC_AST_J_P", "MC_AST_J_Y",
-        "MC_AST_EFF_R", "MC_AST_EFF_P", "MC_AST_EFF_Y",
-        "MC_AST_K1_R", "MC_AST_K1_P", "MC_AST_K1_Y",
-        "MC_AST_K2_R", "MC_AST_K2_P", "MC_AST_K2_Y",
-        "MC_AST_TMAX_R", "MC_AST_TMAX_P", "MC_AST_TMAX_Y",
-        "MC_AST_RACC_R", "MC_AST_RACC_P", "MC_AST_RACC_Y",
-        "MC_AST_RJERK_R", "MC_AST_RJERK_P", "MC_AST_RJERK_Y",
-        "MC_AST_TRES_R", "MC_AST_TRES_P", "MC_AST_TRES_Y",
-        "MC_AST_TAU_R", "MC_AST_TAU_P", "MC_AST_TAU_Y",
-        "MC_AST_SLEW_R", "MC_AST_SLEW_P", "MC_AST_SLEW_Y",
-        "MC_AST_DU_R", "MC_AST_DU_P", "MC_AST_DU_Y",
-        "MC_AST_SBD_R", "MC_AST_SBD_P", "MC_AST_SBD_Y", "MC_AST_TRK_B",
-        "MC_AST_RFF", "MC_AST_RFF_RP", "MC_AST_GYRO", "MC_AST_DT_MIN", "MC_AST_DT_MAX",
-        "MC_AST_REC_ERR",
-        "MC_MSMC_J_R", "MC_MSMC_J_P", "MC_MSMC_J_Y",
-        "MC_MSMC_EFF_R", "MC_MSMC_EFF_P", "MC_MSMC_EFF_Y",
-        "MC_MSMC_C_R", "MC_MSMC_C_P", "MC_MSMC_C_Y",
-        "MC_MSMC_ETA_R", "MC_MSMC_ETA_P", "MC_MSMC_ETA_Y",
-        "MC_MSMC_BND_R", "MC_MSMC_BND_P", "MC_MSMC_BND_Y",
-        "MC_MSMC_KS_R", "MC_MSMC_KS_P", "MC_MSMC_KS_Y",
-        "MC_MSMC_RSPD_L", "MC_SMC_LPF", "MC_SMC_SLEW",
-        "MC_MSMC_ILIM_R", "MC_MSMC_ILIM_P", "MC_MSMC_ILIM_Y",
-        "MC_MSMC_TMAX_R", "MC_MSMC_TMAX_P", "MC_MSMC_TMAX_Y",
-    ]
+def logged_controller_parameters(ulog, at_timestamp_s=None, controller_type=None):
+    controller_type = int(
+        ulog.initial_parameters.get("MC_RATE_CTRL_T", -1)
+        if controller_type is None else controller_type
+    )
+
+    if controller_type in study.CONTROLLER_SIGNATURES:
+        names = list(dict.fromkeys(
+            (*study.controller_signature(controller_type), *study.SHARED_PLATFORM_SIGNATURE)
+        ))
+
+    else:
+        # Mode 1 is retained only for legacy development-log analysis.
+        names = [
+            "MC_RATE_CTRL_T", "MC_BAT_SCALE_EN", "SDLOG_PROFILE", "MIS_TKO_ALT_MAX",
+            "MC_MPC_J_R", "MC_MPC_J_P", "MC_MPC_J_Y",
+            "MC_MPC_EFF_R", "MC_MPC_EFF_P", "MC_MPC_EFF_Y",
+            "MC_MPC_Q_R", "MC_MPC_Q_P", "MC_MPC_Q_Y",
+            "MC_MPC_R_R", "MC_MPC_R_P", "MC_MPC_R_Y",
+            "MC_MPC_DU_R", "MC_MPC_DU_P", "MC_MPC_DU_Y",
+            "MC_MPC_TAU", "MC_MPC_HORIZON", "MC_MPC_SLEW", "MC_MPC_GYRO",
+            "MC_MPC_TMAX_R", "MC_MPC_TMAX_P", "MC_MPC_TMAX_Y",
+        ]
+
     parameters = {name: ulog.initial_parameters.get(name) for name in names}
 
     for timestamp, name, value in ulog.changed_parameters:
@@ -1175,6 +1329,64 @@ def logged_controller_parameters(ulog, at_timestamp_s=None):
             parameters[name] = value
 
     return parameters
+
+
+def canonical_card_check(parameters, controller_type, document=None):
+    document = study.load_study_definition() if document is None else document
+
+    if controller_type not in study.CONTROLLER_SIGNATURES:
+        return {
+            "study_controller": False,
+            "passed": False,
+            "card_id": None,
+            "card_sha256": None,
+            "missing": [],
+            "mismatches": [],
+            "logged_parameter_sha256": None,
+            "expected_parameter_sha256": None,
+        }
+
+    card = primary_card_for_controller(controller_type, document)
+    target = study.resolve_installation_target(
+        card["card_id"], "primary-native-v1", document
+    )
+    expected = target["expected_parameters"]
+    missing = sorted(name for name in expected if parameters.get(name) is None)
+    logged = {}
+    mismatches = []
+
+    for name, expected_entry in expected.items():
+        if name in missing:
+            continue
+        try:
+            entry = study.normalize_parameter_entry({
+                "value": parameters[name],
+                "type": expected_entry["type"],
+            })
+        except (TypeError, ValueError) as error:
+            mismatches.append({"name": name, "reason": str(error)})
+            continue
+        logged[name] = entry
+
+        if not study.parameter_entries_equal(entry, expected_entry):
+            mismatches.append({
+                "name": name,
+                "expected": expected_entry,
+                "logged": entry,
+            })
+
+    return {
+        "study_controller": True,
+        "passed": not missing and not mismatches,
+        "card_id": card["card_id"],
+        "card_sha256": card["card_sha256"],
+        "missing": missing,
+        "mismatches": mismatches,
+        "logged_parameter_sha256": (
+            study.parameter_snapshot_sha256(logged) if logged else None
+        ),
+        "expected_parameter_sha256": target["expected_parameter_sha256"],
+    }
 
 
 def trajectory_setpoints(ulog):
@@ -1206,6 +1418,25 @@ def final_windows(takeoff_hold_s, move_s, hold_s, final_s, waypoints):
 
 def analyze_log(path, args):
     ulog = ULog(str(path))
+    document = study.load_study_definition()
+    protocol_id = getattr(args, "protocol_id", "primary-native-v1")
+    protocol = study.resolve_protocol(protocol_id, document)
+    scenario = study.resolve_scenario(protocol["scenario_id"], document)
+    requirements = scenario.get("requirements", {})
+    scenario_values = {
+        "takeoff_hold": "takeoff_hold_s",
+        "move": "move_s",
+        "hold": "hold_s",
+        "side": "side_m",
+        "altitude": "altitude_m",
+        "yaw_step_deg": "yaw_step_deg",
+        "yaw_hold": "yaw_hold_s",
+    }
+
+    if getattr(args, "canonical_scenario", False):
+        for argument_name, requirement_name in scenario_values.items():
+            setattr(args, argument_name, float(requirements[requirement_name]))
+
     waypoints = square_waypoints(args.side, args.altitude)
 
     local_position = dataset(ulog, "vehicle_local_position")
@@ -1252,9 +1483,11 @@ def analyze_log(path, args):
     sampled_rate_setpoints, valid_rate_setpoints = zero_order_hold(
         rate_timestamps, rate_sp_timestamps, rate_setpoints
     )
+    frozen_square_start_s = offboard_start_s + args.takeoff_hold
+    frozen_square_end_s = min(offboard_end_s, planned_square_end_s)
     rate_mask = (
-        (rate_timestamps >= offboard_start_s)
-        & (rate_timestamps <= min(offboard_end_s, planned_square_end_s))
+        (rate_timestamps >= frozen_square_start_s)
+        & (rate_timestamps <= frozen_square_end_s)
         & valid_rate_setpoints
         & np.isfinite(rates).all(axis=1)
     )
@@ -1267,6 +1500,11 @@ def analyze_log(path, args):
         axis: stats(np.abs(rates[rate_mask, index]))
         for index, axis in enumerate(AXES)
     }
+    rate_setpoint_stats = {
+        axis: stats(np.abs(sampled_rate_setpoints[rate_mask, index]))
+        for index, axis in enumerate(AXES)
+    }
+    primary_rate_endpoint = primary_rate_tracking_endpoint(rate_errors[rate_mask])
     rate_oscillation = {
         axis: high_frequency_metrics(
             rate_timestamps[rate_mask], rates[rate_mask, index], args.rate_osc_cutoff
@@ -1279,22 +1517,40 @@ def analyze_log(path, args):
         (torque_timestamps >= offboard_start_s)
         & (torque_timestamps <= min(offboard_end_s, planned_maneuver_end_s))
     )
+    frozen_square_torque_mask = (
+        (torque_timestamps >= frozen_square_start_s)
+        & (torque_timestamps <= frozen_square_end_s)
+    )
+    all_torques = vector_data(torque_setpoint, ("xyz[0]", "xyz[1]", "xyz[2]"))
     torque_window_timestamps = torque_timestamps[torque_mask]
-    torques = vector_data(torque_setpoint, ("xyz[0]", "xyz[1]", "xyz[2]"))[torque_mask]
-    parameters = logged_controller_parameters(ulog, offboard_start_s)
+    torques = all_torques[torque_mask]
+    frozen_square_torque_timestamps = torque_timestamps[frozen_square_torque_mask]
+    frozen_square_torques = all_torques[frozen_square_torque_mask]
+    controller_type = int(ulog.initial_parameters.get("MC_RATE_CTRL_T", -1))
+    logging_check = ulog_logging_check(ulog, controller_type, document)
+    firmware_metadata = ulog_firmware_metadata(ulog)
+    parameters = logged_controller_parameters(
+        ulog, offboard_start_s, controller_type=controller_type
+    )
     controller_parameter_changes = [
         (timestamp / 1e6, name, value)
         for timestamp, name, value in ulog.changed_parameters
         if name in parameters and offboard_start_s < timestamp / 1e6 <= offboard_end_s
     ]
-    controller_type = int(parameters["MC_RATE_CTRL_T"])
-    limit_prefix = torque_limit_prefix(controller_type)
-    torque_limits = np.array(
-        [parameters.get(f"{limit_prefix}_{suffix}") for suffix in ("R", "P", "Y")],
-        dtype=float,
-    )
-    torque_limits[~np.isfinite(torque_limits)] = 1.0
-    torque_limits = np.clip(torque_limits, 1e-6, 1.0)
+    card_check = canonical_card_check(parameters, controller_type, document)
+
+    if controller_type in study.CONTROLLER_SIGNATURES:
+        card = primary_card_for_controller(controller_type, document)
+        torque_limits = canonical_torque_limits(controller_type, card, document)
+
+    else:
+        limit_prefix = torque_limit_prefix(controller_type)
+        torque_limits = np.array(
+            [parameters.get(f"{limit_prefix}_{suffix}") for suffix in ("R", "P", "Y")],
+            dtype=float,
+        )
+        torque_limits[~np.isfinite(torque_limits)] = 1.0
+        torque_limits = np.clip(torque_limits, 1e-6, 1.0)
     torque_stats = {
         axis: stats(np.abs(torques[:, index]))
         for index, axis in enumerate(AXES)
@@ -1305,6 +1561,17 @@ def analyze_log(path, args):
         )
         for index, axis in enumerate(AXES)
     }
+    endpoint_profile = study.resolve_endpoint_profile("primary-endpoints-v1", document)
+    activity_endpoint = next(
+        endpoint
+        for endpoint in endpoint_profile["primary"]
+        if endpoint["endpoint_id"] == "roll-pitch-hf-torque-rms"
+    )
+    primary_torque_endpoint = primary_hf_torque_endpoint(
+        frozen_square_torque_timestamps,
+        frozen_square_torques,
+        float(activity_endpoint["filter"]["cutoff_hz"]),
+    )
     torque_limit_fraction = {
         axis: float(np.mean(np.abs(torques[:, index]) >= args.torque_limit_ratio * torque_limits[index]))
         for index, axis in enumerate(AXES)
@@ -1330,9 +1597,53 @@ def analyze_log(path, args):
         yaw_steps["position_error"] = stats(trajectory_error[yaw_position_mask])
 
     rate_control_status = optional_dataset(ulog, "rate_ctrl_status")
+    pid_diagnostics = None
     smc_status_valid = controller_type != 2
     smc_status_samples = 0
     smc_diagnostics = None
+
+    if controller_type == 0 and rate_control_status is not None:
+        required_status_fields = {
+            "timestamp", "controller_type", "rollspeed_integ",
+            "pitchspeed_integ", "yawspeed_integ",
+        }
+
+        if required_status_fields.issubset(rate_control_status):
+            status_timestamps = rate_control_status["timestamp"].astype(float) / 1e6
+            status_mask = (
+                (status_timestamps >= offboard_start_s)
+                & (status_timestamps <= min(offboard_end_s, planned_maneuver_end_s))
+            )
+            sample_count = int(np.sum(status_mask))
+            duration = (
+                float(status_timestamps[status_mask][-1] - status_timestamps[status_mask][0])
+                if sample_count > 1 else 0.0
+            )
+            integral_limits = np.array([
+                parameters.get("MC_RR_INT_LIM", np.nan),
+                parameters.get("MC_PR_INT_LIM", np.nan),
+                parameters.get("MC_YR_INT_LIM", np.nan),
+            ], dtype=float)
+            integrals = vector_data(
+                rate_control_status,
+                ("rollspeed_integ", "pitchspeed_integ", "yawspeed_integ"),
+            )[status_mask]
+            integrator_abs_max = np.max(np.abs(integrals), axis=0) if sample_count else np.full(3, np.nan)
+            pid_diagnostics = {
+                "status_samples": sample_count,
+                "status_rate_hz": (
+                    (sample_count - 1) / duration if sample_count > 1 and duration > 0.0 else np.nan
+                ),
+                "controller_type_fraction": (
+                    fraction(rate_control_status["controller_type"][status_mask] == 0)
+                    if sample_count else np.nan
+                ),
+                "integrator_abs_max": dict(zip(AXES, integrator_abs_max.tolist())),
+                "integrator_excess_max": float(
+                    max(np.max(integrator_abs_max - integral_limits), 0.0)
+                ) if sample_count and np.isfinite(integral_limits).all() else np.nan,
+                "output_abs_max": float(np.max(np.abs(torques))) if len(torques) else np.nan,
+            }
 
     if controller_type == 2 and rate_control_status is not None:
         required_status_fields = {
@@ -1353,7 +1664,24 @@ def analyze_log(path, args):
             )
 
             if smc_status_samples > 0:
+                duration = float(
+                    status_timestamps[status_mask][-1] - status_timestamps[status_mask][0]
+                ) if smc_status_samples > 1 else 0.0
+                limited_torques = np.column_stack([
+                    rate_control_status[f"smc_torque_limited[{axis}]"][status_mask]
+                    for axis in range(3)
+                ]).astype(float)
                 smc_diagnostics = {
+                    "status_rate_hz": (
+                        (smc_status_samples - 1) / duration
+                        if smc_status_samples > 1 and duration > 0.0 else np.nan
+                    ),
+                    "controller_type_fraction": fraction(
+                        rate_control_status["controller_type"][status_mask] == 2
+                    ),
+                    "model_valid_fraction": fraction(
+                        rate_control_status["model_valid"][status_mask]
+                    ),
                     "surface_max": [
                         float(np.max(np.abs(rate_control_status[f"smc_surface[{axis}]"][status_mask])))
                         for axis in range(3)
@@ -1375,6 +1703,14 @@ def analyze_log(path, args):
                         )
                         for axis in range(3)
                     ],
+                    "limit_occupancy_max": float(max(
+                        np.mean(np.abs(limited_torques[:, axis]) >= args.torque_limit_ratio * torque_limits[axis])
+                        for axis in range(3)
+                    )),
+                    "torque_excess_max": float(max(
+                        np.max(np.abs(limited_torques[:, axis]) - torque_limits[axis])
+                        for axis in range(3)
+                    )),
                 }
 
     astsmc_diagnostics = None
@@ -1422,8 +1758,14 @@ def analyze_log(path, args):
 
     allocator_timestamps = control_allocator["timestamp"].astype(float) / 1e6
     allocator_mask = (allocator_timestamps >= offboard_start_s) & (allocator_timestamps <= offboard_end_s)
-    torque_achieved = bool(np.all(control_allocator["torque_setpoint_achieved"][allocator_mask]))
-    thrust_achieved = bool(np.all(control_allocator["thrust_setpoint_achieved"][allocator_mask]))
+    torque_achieved_fraction = fraction(
+        control_allocator["torque_setpoint_achieved"][allocator_mask]
+    )
+    thrust_achieved_fraction = fraction(
+        control_allocator["thrust_setpoint_achieved"][allocator_mask]
+    )
+    torque_achieved = torque_achieved_fraction == 1.0
+    thrust_achieved = thrust_achieved_fraction == 1.0
 
     unallocated_torque = vector_data(
         control_allocator, ("unallocated_torque[0]", "unallocated_torque[1]", "unallocated_torque[2]")
@@ -1437,10 +1779,26 @@ def analyze_log(path, args):
     motors = np.column_stack([actuator_motors[f"control[{index}]"] for index in range(4)]).astype(float)
     motors = motors[motor_mask]
     motors = motors[np.isfinite(motors)]
+    status_timestamps = vehicle_status["timestamp"].astype(float) / 1e6
+    status_flight_mask = (
+        (status_timestamps >= offboard_start_s)
+        & (status_timestamps <= min(offboard_end_s, planned_maneuver_end_s))
+    )
+    failsafe_samples = int(np.sum(vehicle_status["failsafe"][status_flight_mask]))
+    torque_envelope_excess = float(max(
+        np.max(np.abs(torques[:, index]) - torque_limits[index])
+        for index in range(3)
+    )) if len(torques) else np.nan
 
-    return {
+    result = {
         "path": path,
         "offboard_duration_s": offboard_end_s - offboard_start_s,
+        "frozen_square_window": {
+            "start_s": float(frozen_square_start_s),
+            "end_s": float(frozen_square_end_s),
+            "rate_samples": int(np.sum(rate_mask)),
+            "torque_samples": int(np.sum(frozen_square_torque_mask)),
+        },
         "track_all": stats(trajectory_error[all_offboard_mask]),
         "track_square": stats(trajectory_error[tracking_mask]),
         "final": stats(final_errors),
@@ -1449,23 +1807,36 @@ def analyze_log(path, args):
         "waypoints": waypoint_results,
         "rate_error": rate_error_stats,
         "rate": rate_stats,
+        "rate_setpoint": rate_setpoint_stats,
         "rate_oscillation": rate_oscillation,
         "rate_timestamp_source": sample_timestamp_field(angular_velocity),
         "controller_type": controller_type,
+        "primary_endpoints": {
+            "roll-pitch-rate-error-rms": primary_rate_endpoint,
+            "roll-pitch-hf-torque-rms": primary_torque_endpoint,
+        },
         "torque": torque_stats,
         "torque_dynamics": torque_dynamics,
         "torque_limits": dict(zip(AXES, torque_limits.tolist())),
         "torque_limit_fraction": torque_limit_fraction,
         "yaw_steps": yaw_steps,
+        "pid_diagnostics": pid_diagnostics,
         "smc_status_valid": smc_status_valid,
         "smc_status_samples": smc_status_samples,
         "smc_diagnostics": smc_diagnostics,
         "astsmc_diagnostics": astsmc_diagnostics,
         "parameters": parameters,
+        "canonical_card": card_check,
+        "logging_check": logging_check,
+        "firmware_metadata": firmware_metadata,
         "controller_parameter_changes": controller_parameter_changes,
+        "torque_envelope_excess_max": torque_envelope_excess,
         "torque_all": torque_achieved,
+        "torque_achieved_fraction": torque_achieved_fraction,
         "thrust_all": thrust_achieved,
-        "failsafe": bool(np.any(vehicle_status["failsafe"])),
+        "thrust_achieved_fraction": thrust_achieved_fraction,
+        "failsafe": failsafe_samples > 0,
+        "failsafe_samples": failsafe_samples,
         "unallocated_torque_max": float(np.max(np.linalg.norm(unallocated_torque[allocator_mask], axis=1))),
         "unallocated_thrust_max": float(np.max(np.linalg.norm(unallocated_thrust[allocator_mask], axis=1))),
         "motor_min": float(np.min(motors)),
@@ -1473,6 +1844,142 @@ def analyze_log(path, args):
         "motor_near_low": int(np.sum(motors < args.motor_low)),
         "motor_near_high": int(np.sum(motors > args.motor_high)),
     }
+    result["metrics"] = canonical_metric_map(result)
+    result["ulog_sha256"] = study.file_sha256(path)
+    result["analysis_result_sha256"] = study.object_sha256(
+        finite_json_value({
+            "controller_type": controller_type,
+            "canonical_card": card_check,
+            "logging_check": logging_check,
+            "firmware_metadata": firmware_metadata,
+            "frozen_square_window": result["frozen_square_window"],
+            "metrics": result["metrics"],
+            "primary_endpoints": result["primary_endpoints"],
+            "ulog_sha256": result["ulog_sha256"],
+        })
+    )
+    return result
+
+
+def finite_json_value(value):
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(key): finite_json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite_json_value(item) for item in value]
+    if hasattr(value, "item"):
+        return finite_json_value(value.item())
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def canonical_metric_map(result, terminal_growth_ratio=None):
+    torque_excess = result["torque_envelope_excess_max"]
+    metrics = {
+        "square.position_error_rms": result["track_square"]["rms"],
+        "square.position_error_p95": result["track_square"]["p95"],
+        "square.position_error_max": result["track_square"]["max"],
+        "square.final_error_mean": result["final_square"]["mean"],
+        "square.final_error_max": result["final_square"]["max"],
+        "takeoff.final_error_max": result["final_takeoff"]["max"],
+        "torque.envelope_excess_max": (
+            max(torque_excess, 0.0) if math.isfinite(torque_excess) else np.nan
+        ),
+        "allocator.unallocated_torque_norm_max": result["unallocated_torque_max"],
+        "allocator.unallocated_thrust_norm_max": result["unallocated_thrust_max"],
+        "allocator.thrust_achieved_fraction": result["thrust_achieved_fraction"],
+        "allocator.torque_achieved_fraction": result["torque_achieved_fraction"],
+        "actuator.motor_max": result["motor_max"],
+        "actuator.motor_high_samples": result["motor_near_high"],
+        "rate.terminal_growth_ratio": (
+            terminal_growth_ratio if terminal_growth_ratio is not None else np.nan
+        ),
+        "failsafe.samples": result["failsafe_samples"],
+        "controller.card_change_samples": len(result["controller_parameter_changes"]),
+    }
+
+    for axis in AXES:
+        metrics[f"rate.{axis}.error_rms"] = result["rate_error"][axis]["rms"]
+        metrics[f"rate.{axis}.hf_rms_4hz"] = result["rate_oscillation"][axis]["rms"]
+        metrics[f"rate.{axis}.setpoint_rms"] = result["rate_setpoint"][axis]["rms"]
+        metrics[f"torque.{axis}.envelope_occupancy"] = result["torque_limit_fraction"][axis]
+
+    yaw_steps = result["yaw_steps"]
+
+    if yaw_steps is not None:
+        metrics.update({
+            "yaw.commanded_excursion": math.degrees(yaw_steps["commanded_excursion"]),
+            "yaw.error_rms": math.degrees(yaw_steps["error"]["rms"]),
+            "yaw.final_error_max": math.degrees(max(
+                segment["final_error"]["max"] for segment in yaw_steps["segments"]
+            )),
+            "yaw.settling_max": max(
+                segment["settling_s"] if math.isfinite(segment["settling_s"]) else math.inf
+                for segment in yaw_steps["segments"]
+            ),
+            "yaw.rate_excitation": math.degrees(yaw_steps["max_rate"]),
+            "yaw.position_rms": yaw_steps["position_error"]["rms"],
+            "yaw.position_max": yaw_steps["position_error"]["max"],
+        })
+
+    if result["controller_type"] == 0:
+        pid = result["pid_diagnostics"] or {}
+        metrics["pid.integrator_excess_max"] = pid.get("integrator_excess_max", np.nan)
+        metrics["pid.output_abs_max"] = pid.get("output_abs_max", np.nan)
+
+    if result["controller_type"] == 2:
+        smc = result["smc_diagnostics"] or {}
+        metrics["mode2.status_rate"] = smc.get("status_rate_hz", np.nan)
+        metrics["mode2.model_valid_fraction"] = smc.get("model_valid_fraction", np.nan)
+        metrics["mode2.limit_occupancy_max"] = smc.get("limit_occupancy_max", np.nan)
+        torque_excess = smc.get("torque_excess_max", np.nan)
+        metrics["mode2.torque_excess_max"] = (
+            max(torque_excess, 0.0) if math.isfinite(torque_excess) else np.nan
+        )
+
+    ast = result["astsmc_diagnostics"]
+
+    if result["controller_type"] == 3:
+        ast = ast or {}
+        axes = ast.get("axes", {})
+        allocator = ast.get("allocator", {})
+        command_mismatches = ast.get("command_mismatch", {})
+        internal_saturation = [
+            axes.get(axis, {}).get("internal_saturation_fraction", np.nan)
+            for axis in AXES
+        ]
+        command_mismatch = [
+            command_mismatches.get(axis, {}).get("max", np.nan)
+            for axis in AXES
+        ]
+        metrics.update({
+            "mode3.status_rate": ast.get("sample_rate_hz", np.nan),
+            "mode3.invalid_dt_fraction": ast.get("dt_invalid_fraction", np.nan),
+            "mode3.allocator_valid_fraction": allocator.get("feedback_valid_fraction", np.nan),
+            "mode3.allocator_stale_fraction": allocator.get("stale_fraction", np.nan),
+            "mode3.allocation_residual_max": allocator.get("residual_norm", {}).get("max", np.nan),
+            "mode3.torque_timestamp_match_fraction": ast.get("torque_timestamp_match_fraction", np.nan),
+            "mode3.internal_saturation_fraction": max(internal_saturation),
+            "mode3.command_mismatch_max": max(command_mismatch),
+            "mode3.bound_violations": ast.get("total_bound_violation_count_delta", np.nan),
+            "mode3.state_recoveries": ast.get("state_recovery_count_delta", np.nan),
+            "mode3.airborne_ground_containment_events": ast.get("ground_containment_count_delta", np.nan),
+            "mode3.wrong_direction_escapes": ast.get("wrong_direction_escape_count", np.nan),
+            "mode3.runtime_fault": (
+                int(ast["runtime_fault_latched"])
+                if "runtime_fault_latched" in ast else np.nan
+            ),
+            "mode3.ablation_mask": ast.get("ablation_mask", np.nan),
+            "mode3.ablation_mask_valid": (
+                int(ast.get("ablation_mask_constant", False)
+                    and ast.get("ablation_mask_matches_parameter", False))
+                if ast else np.nan
+            ),
+        })
+
+    return metrics
 
 
 def print_result(result, final_s, compact):

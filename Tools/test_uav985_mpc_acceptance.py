@@ -92,6 +92,7 @@ def synthetic_astsmc_data(sample_count=400, rate_hz=200.0):
         "timestamp": timestamps + 500,
         "timestamp_sample": timestamps.copy(),
         "configuration_valid": np.ones(sample_count, dtype=bool),
+        "abl": np.zeros(sample_count, dtype=np.uint8),
         "dt_valid": np.ones(sample_count, dtype=bool),
         "total_bound_valid": np.ones(sample_count, dtype=bool),
         "raw_dt": np.full(sample_count, 1.0 / rate_hz),
@@ -181,6 +182,7 @@ def synthetic_astsmc_data(sample_count=400, rate_hz=200.0):
         "MC_AST_K2_P": 4.5,
         "MC_AST_K2_Y": 1.5,
         "MC_AST_REC_ERR": 1.0,
+        "MC_AST_ABL": 0,
     }
     end_s = timestamps[-1] / 1e6
     result = ANALYZER.analyze_astsmc_diagnostics(
@@ -196,6 +198,49 @@ def synthetic_astsmc_data(sample_count=400, rate_hz=200.0):
         torque_limits=np.array([0.2, 0.2, 0.15]),
     )
     return result, ast
+
+
+class PrimaryEndpointTest(unittest.TestCase):
+    def test_roll_pitch_rate_endpoint_matches_frozen_formula(self):
+        errors = np.array([
+            [3.0, 4.0, 100.0],
+            [0.0, 0.0, -100.0],
+        ])
+        expected = np.sqrt(np.mean([12.5, 0.0]))
+        self.assertAlmostEqual(
+            ANALYZER.primary_rate_tracking_endpoint(errors), expected
+        )
+
+    def test_torque_endpoint_uses_common_roll_pitch_samples(self):
+        timestamps = np.array([0.0, 0.01, 0.02, 0.03])
+        torques = np.array([
+            [0.0, 0.0, 20.0],
+            [1.0, 0.0, 20.0],
+            [1.0, 1.0, 20.0],
+            [0.0, 1.0, 20.0],
+        ])
+        residual = ANALYZER.causal_high_pass_residual(
+            timestamps, torques[:, :2], 4.0
+        )
+        expected = np.sqrt(np.mean(np.sum(residual ** 2, axis=1) / 2.0))
+        self.assertAlmostEqual(
+            ANALYZER.primary_hf_torque_endpoint(timestamps, torques, 4.0),
+            expected,
+        )
+
+    def test_torque_endpoint_rejects_nonmonotonic_timestamps(self):
+        timestamps = np.array([0.0, 0.02, 0.01])
+        torques = np.zeros((3, 3))
+        self.assertTrue(np.isnan(
+            ANALYZER.primary_hf_torque_endpoint(timestamps, torques, 4.0)
+        ))
+
+    def test_pid_uses_native_normalized_torque_envelope(self):
+        self.assertIsNone(ANALYZER.torque_limit_prefix(0))
+        np.testing.assert_array_equal(
+            ANALYZER.canonical_torque_limits(0),
+            np.ones(3),
+        )
 
 
 class ControllerParameterTest(unittest.TestCase):
@@ -415,6 +460,9 @@ class AstsmcDiagnosticTest(unittest.TestCase):
         result, _ = synthetic_astsmc_data()
 
         self.assertTrue(result["runtime_valid"])
+        self.assertEqual(result["ablation_mask"], 0)
+        self.assertTrue(result["ablation_mask_constant"])
+        self.assertTrue(result["ablation_mask_matches_parameter"])
         self.assertTrue(result["timestamps_monotonic"])
         self.assertGreaterEqual(result["sample_rate_hz"], 199.0)
         self.assertEqual(result["dt_invalid_count"], 0)
@@ -431,6 +479,33 @@ class AstsmcDiagnosticTest(unittest.TestCase):
 
         self.assertTrue(all(math_check_passes(check) for check in numeric_checks))
         self.assertTrue(all(passed for _label, passed in boolean_checks))
+
+    def test_missing_ablation_mask_is_rejected(self):
+        _result, ast = synthetic_astsmc_data()
+        del ast["abl"]
+        result, _ = synthetic_astsmc_data_from_existing(ast)
+
+        self.assertEqual(result["missing_fields"], ["astsmc_status.abl"])
+        self.assertFalse(result["runtime_valid"])
+
+    def test_changing_ablation_mask_is_rejected(self):
+        _result, ast = synthetic_astsmc_data()
+        ast["abl"][20:] = 1
+        result, _ = synthetic_astsmc_data_from_existing(ast)
+
+        self.assertFalse(result["ablation_mask_constant"])
+        self.assertFalse(result["ablation_mask_matches_parameter"])
+        self.assertFalse(result["runtime_valid"])
+
+    def test_mismatched_ablation_mask_is_rejected(self):
+        _result, ast = synthetic_astsmc_data()
+        ast["abl"][:] = 1
+        result, _ = synthetic_astsmc_data_from_existing(ast)
+
+        self.assertEqual(result["ablation_mask"], 1)
+        self.assertTrue(result["ablation_mask_constant"])
+        self.assertFalse(result["ablation_mask_matches_parameter"])
+        self.assertFalse(result["runtime_valid"])
 
     def test_runtime_recovery_is_visible_and_rejected(self):
         _result, ast = synthetic_astsmc_data()
@@ -824,6 +899,7 @@ def synthetic_astsmc_data_from_existing(
         "MC_AST_K2_P": 4.5,
         "MC_AST_K2_Y": 1.5,
         "MC_AST_REC_ERR": 1.0,
+        "MC_AST_ABL": 0,
     }
     start_s = timestamps[0] / 1e6
     end_s = timestamps[-1] / 1e6

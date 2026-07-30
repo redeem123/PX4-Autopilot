@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 import argparse
+import itertools
 import json
 import math
+import os
 import statistics
 import subprocess
 import sys
+import tempfile
 from argparse import Namespace
 from pathlib import Path
+
+import numpy as np
 
 TOOLS_DIR = Path(__file__).resolve().parents[1] / "Tools"
 sys.path.insert(0, str(TOOLS_DIR))
 
 from analyze_smc_flight import analyze_log as analyze_airborne_log
 from analyze_smc_flight import check_result as check_airborne_result
-from analyze_offboard_square import AXES, analyze_log, print_result
+from analyze_offboard_square import AXES, analyze_log, canonical_metric_map, print_result
 from run_uav985_trajectory_grid import ACCEPTANCE_LOG_PROFILE, GridConfig, run_one
+import uav985_rate_control_study as study
 
 
 DEFAULT_INERTIA = (0.040461, 0.035366, 0.050951)
@@ -140,6 +146,17 @@ DEFAULT_METRIC_SPEC = {
     "relative_margin": 0.0,
     "absolute_margin": 0.0,
 }
+CAMPAIGN_INPUT_SCHEMA_ID = "uav985-rate-control-campaign-input"
+CAMPAIGN_INPUT_SCHEMA_VERSION = 1
+CAMPAIGN_ARTIFACT_SCHEMA_ID = "uav985-rate-control-campaign-artifact"
+CAMPAIGN_ARTIFACT_SCHEMA_VERSION = 1
+PRIMARY_CONTROLLERS = (0, 2, 3)
+PRIMARY_TRACKING_ENDPOINT = "roll-pitch-rate-error-rms"
+PRIMARY_ACTIVITY_ENDPOINT = "roll-pitch-hf-torque-rms"
+CONTRAST_CONTROLLERS = {
+    "mode3-minus-pid": 0,
+    "mode3-minus-mode2": 2,
+}
 
 
 def parse_vector(value):
@@ -149,6 +166,54 @@ def parse_vector(value):
         raise argparse.ArgumentTypeError("expected three comma-separated values")
 
     return values
+
+
+def load_campaign_input(path):
+    path = Path(path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+
+    if payload.get("schema_id") != CAMPAIGN_INPUT_SCHEMA_ID:
+        raise ValueError("campaign input schema ID mismatch")
+
+    if payload.get("schema_version") != CAMPAIGN_INPUT_SCHEMA_VERSION:
+        raise ValueError("unsupported campaign input schema version")
+
+    required = {
+        "protocol_id", "evidence_class", "block_count", "schedule_seed", "records",
+    }
+
+    if not required <= set(payload):
+        missing = ", ".join(sorted(required - set(payload)))
+        raise ValueError(f"campaign input is missing: {missing}")
+
+    if payload["evidence_class"] not in study.EVIDENCE_CLASSES:
+        raise ValueError(f"unknown campaign evidence class {payload['evidence_class']}")
+
+    records = payload["records"]
+
+    if not isinstance(records, list) or not records:
+        raise ValueError("campaign input records must be a nonempty list")
+
+    record_fields = {
+        "schedule_block_id", "attempt_id", "period", "controller_type", "path",
+        "source_evidence_class", "legacy",
+    }
+
+    for index, record in enumerate(records):
+        if not isinstance(record, dict) or not record_fields <= set(record):
+            raise ValueError(f"campaign input record {index} is incomplete")
+        if record["source_evidence_class"] not in study.EVIDENCE_CLASSES:
+            raise ValueError(
+                f"campaign input record {index} has unknown source evidence class"
+            )
+        if int(record["controller_type"]) not in PRIMARY_CONTROLLERS:
+            raise ValueError(
+                f"campaign input record {index} controller must be 0, 2, or 3"
+            )
+        if int(record["period"]) not in range(3):
+            raise ValueError(f"campaign input record {index} period must be 0, 1, or 2")
+
+    return payload
 
 
 def parse_campaign_log(value):
@@ -165,8 +230,8 @@ def parse_campaign_log(value):
     if round_index < 0:
         raise argparse.ArgumentTypeError("campaign-log round is one-based")
 
-    if controller not in (1, 2, 3):
-        raise argparse.ArgumentTypeError("campaign-log controller must be 1, 2, or 3")
+    if controller not in (0, 1, 2, 3):
+        raise argparse.ArgumentTypeError("campaign-log controller must be 0, 1, 2, or 3")
 
     return round_index, controller, Path(parts[2])
 
@@ -182,8 +247,38 @@ def torque_limits_for_controller(args, controller=None):
     return args.expected_torque_limit or DEFAULT_TORQUE_LIMITS[controller]
 
 
+def canonical_controller_parameters(controller, protocol_id="primary-native-v1", document=None):
+    document = study.load_study_definition() if document is None else document
+    protocol = study.resolve_protocol(protocol_id, document)
+    cards = [
+        study.resolve_card(card_id, document, protocol_id)
+        for card_id in protocol["card_ids"]
+    ]
+    matching = [card for card in cards if int(card["controller_type"]) == int(controller)]
+
+    if len(matching) != 1:
+        raise ValueError(
+            f"protocol {protocol_id} does not define exactly one card for controller {controller}"
+        )
+
+    target = study.resolve_installation_target(
+        matching[0]["card_id"], protocol_id, document
+    )
+    return {
+        name: entry["value"]
+        for name, entry in target["expected_parameters"].items()
+    }
+
+
 def expected_controller_parameters(args, controller=None):
     controller = args.controller if controller is None else controller
+
+    if controller in (0, 2, 3) and getattr(args, "canonical_cards", False):
+        return canonical_controller_parameters(
+            controller,
+            getattr(args, "protocol", "primary-native-v1"),
+        )
+
     torque_limits = torque_limits_for_controller(args, controller)
     expected_parameters = {
         "MC_RATE_CTRL_T": controller,
@@ -307,6 +402,151 @@ def expected_controller_parameters(args, controller=None):
         raise ValueError(f"unsupported controller {controller}")
 
     return expected_parameters
+
+
+def validate_canonical_campaign(payload, document=None, freeze=None):
+    document = study.load_study_definition() if document is None else document
+    protocol = study.resolve_protocol(payload["protocol_id"], document)
+    requested_class = payload["evidence_class"]
+    schedule = study.balanced_three_arm_schedule(
+        int(payload["block_count"]), int(payload["schedule_seed"])
+    )
+
+    if requested_class != protocol["evidence_class"]:
+        if not (
+            requested_class == "confirmatory"
+            and protocol["evidence_class"] == "pilot"
+            and freeze is not None
+        ):
+            raise ValueError("campaign evidence class does not match the protocol")
+
+    if requested_class in ("pilot", "confirmatory") and int(payload["block_count"]) < 6:
+        raise ValueError("pilot and confirmatory campaigns require at least one supercycle")
+
+    if requested_class == "confirmatory":
+        if freeze is None:
+            raise ValueError("confirmatory analysis requires a freeze manifest")
+        study.validate_freeze_manifest(freeze, document=document)
+        for field in ("protocol_id", "sample_size_blocks", "schedule_seed", "schedule"):
+            expected = {
+                "protocol_id": freeze["protocol_id"],
+                "sample_size_blocks": freeze["sample_size_blocks"],
+                "schedule_seed": freeze["schedule_seed"],
+                "schedule": freeze["schedule"],
+            }[field]
+            actual = {
+                "protocol_id": payload["protocol_id"],
+                "sample_size_blocks": payload["block_count"],
+                "schedule_seed": payload["schedule_seed"],
+                "schedule": schedule,
+            }[field]
+            if actual != expected:
+                raise ValueError(f"confirmatory campaign does not match freeze {field}")
+
+    attempts_by_id = {}
+
+    for record in payload["records"]:
+        attempt_id = record["attempt_id"]
+        attempts_by_id.setdefault(attempt_id, []).append(record)
+        try:
+            study.classify_evidence(
+                requested_class,
+                record["source_evidence_class"],
+                bool(record["legacy"]),
+            )
+        except study.StudyDefinitionError as error:
+            raise ValueError(str(error)) from error
+
+    included_by_slot = {}
+    excluded_attempts = []
+
+    for attempt_id, records in attempts_by_id.items():
+        block_ids = {record["schedule_block_id"] for record in records}
+
+        if len(block_ids) != 1:
+            raise ValueError(f"attempt {attempt_id} spans multiple schedule blocks")
+
+        block_id = next(iter(block_ids))
+        expected = next((block for block in schedule if block["block_id"] == block_id), None)
+
+        if expected is None:
+            raise ValueError(f"attempt {attempt_id} references unknown schedule block {block_id}")
+
+        by_period = {int(record["period"]): record for record in records}
+
+        if len(records) != 3 or set(by_period) != {0, 1, 2}:
+            raise ValueError(f"attempt {attempt_id} is not a complete three-run block")
+
+        actual_order = [int(by_period[period]["controller_type"]) for period in range(3)]
+        paths = [str(by_period[period]["path"]) for period in range(3)]
+
+        if len(set(paths)) != 3:
+            raise ValueError(f"attempt {attempt_id} reuses a log path within the block")
+
+        if actual_order != expected["controller_order"]:
+            raise ValueError(f"attempt {attempt_id} does not match its frozen controller order")
+
+        exclusion_reasons = {record.get("exclusion_reason") for record in records}
+        exclusion_evidence = {record.get("exclusion_evidence") for record in records}
+        replacement_for = {record.get("replacement_for") for record in records}
+
+        if len(exclusion_reasons) != 1 or len(replacement_for) != 1:
+            raise ValueError(f"attempt {attempt_id} has inconsistent block metadata")
+
+        exclusion_reason = next(iter(exclusion_reasons))
+        replacement_id = next(iter(replacement_for))
+
+        if exclusion_reason is not None:
+            if exclusion_reason not in document["exclusions"]["external_only"]:
+                raise ValueError(f"attempt {attempt_id} has an unapproved exclusion reason")
+            if not exclusion_evidence or exclusion_evidence == {None}:
+                raise ValueError(f"attempt {attempt_id} exclusion lacks evidence")
+            if replacement_id is not None:
+                raise ValueError(f"excluded attempt {attempt_id} cannot itself be a replacement")
+            excluded_attempts.append(attempt_id)
+            continue
+
+        if replacement_id is None:
+            if block_id in included_by_slot:
+                raise ValueError(f"schedule block {block_id} has multiple included attempts")
+            included_by_slot[block_id] = attempt_id
+
+    for attempt_id in excluded_attempts:
+        records = attempts_by_id[attempt_id]
+        block_id = records[0]["schedule_block_id"]
+        replacements = [
+            candidate_id
+            for candidate_id, candidate_records in attempts_by_id.items()
+            if candidate_records[0].get("replacement_for") == attempt_id
+        ]
+        if len(replacements) != 1:
+            raise ValueError(f"excluded attempt {attempt_id} requires exactly one replacement")
+        replacement_records = attempts_by_id[replacements[0]]
+        if replacement_records[0]["schedule_block_id"] != block_id:
+            raise ValueError(f"replacement for {attempt_id} does not preserve the schedule slot")
+        included_by_slot[block_id] = replacements[0]
+
+    expected_block_ids = {block["block_id"] for block in schedule}
+
+    if set(included_by_slot) != expected_block_ids:
+        missing = sorted(expected_block_ids - set(included_by_slot))
+        raise ValueError(f"campaign is missing included schedule blocks: {', '.join(missing)}")
+
+    included_records = [
+        record
+        for block in schedule
+        for record in sorted(
+            attempts_by_id[included_by_slot[block["block_id"]]],
+            key=lambda item: int(item["period"]),
+        )
+    ]
+    return {
+        "protocol": protocol,
+        "schedule": schedule,
+        "included_attempt_ids": [included_by_slot[block["block_id"]] for block in schedule],
+        "included_records": included_records,
+        "all_attempts": attempts_by_id,
+    }
 
 
 def comparison_schedule(primary_controller, compare_controller, repeat):
@@ -633,6 +873,8 @@ def analysis_args(args, config):
         yaw_final_s=args.yaw_final_s,
         yaw_settle_threshold_deg=args.yaw_settle_threshold_deg,
         yaw_settle_dwell=args.yaw_settle_dwell,
+        protocol_id=getattr(args, "protocol", "primary-native-v1"),
+        canonical_scenario=getattr(args, "canonical_scenario", False),
     )
 
 
@@ -809,6 +1051,559 @@ def comparison_decisions(records, primary_controller, compare_controller):
     return decisions
 
 
+def _finite_array(values, context):
+    values = np.asarray(values, dtype=float)
+
+    if values.ndim != 1 or len(values) < 2 or not np.isfinite(values).all():
+        raise ValueError(f"{context} requires at least two finite paired values")
+
+    return values
+
+
+def paired_t_summary(differences, alpha, alternative, margin=0.0):
+    from scipy import stats as scipy_stats
+
+    differences = _finite_array(differences, "paired Student-t analysis")
+    sample_count = len(differences)
+    estimate = float(np.mean(differences))
+    standard_deviation = float(np.std(differences, ddof=1))
+    standard_error = standard_deviation / math.sqrt(sample_count)
+    degrees_of_freedom = sample_count - 1
+
+    if standard_error == 0.0:
+        if alternative == "less":
+            statistic = -math.inf if estimate < margin else math.inf if estimate > margin else 0.0
+            p_value = 0.0 if estimate < margin else 1.0 if estimate > margin else 0.5
+        else:
+            statistic = math.inf if estimate > margin else -math.inf if estimate < margin else 0.0
+            p_value = 0.0 if estimate > margin else 1.0 if estimate < margin else 0.5
+    else:
+        statistic = (estimate - margin) / standard_error
+        p_value = float(
+            scipy_stats.t.cdf(statistic, degrees_of_freedom)
+            if alternative == "less"
+            else scipy_stats.t.sf(statistic, degrees_of_freedom)
+        )
+
+    result = {
+        "n": sample_count,
+        "estimate": estimate,
+        "standard_deviation": standard_deviation,
+        "standard_error": standard_error,
+        "degrees_of_freedom": degrees_of_freedom,
+        "statistic": float(statistic),
+        "alternative": alternative,
+        "null_margin": float(margin),
+        "one_sided_alpha": float(alpha),
+        "p_value": p_value,
+    }
+
+    if alternative == "less":
+        critical = float(scipy_stats.t.ppf(1.0 - alpha, degrees_of_freedom))
+        result["upper_confidence_bound"] = estimate + critical * standard_error
+
+    return result
+
+
+def holm_adjust(p_values, family_wise_alpha):
+    ordered = sorted(p_values, key=p_values.get)
+    adjusted = {}
+    running_adjusted = 0.0
+    rejection_open = True
+    results = {}
+    count = len(ordered)
+
+    for rank, name in enumerate(ordered, start=1):
+        raw = float(p_values[name])
+        multiplier = count - rank + 1
+        threshold = family_wise_alpha / multiplier
+        running_adjusted = max(running_adjusted, min(1.0, multiplier * raw))
+        adjusted[name] = running_adjusted
+        rejected = rejection_open and raw <= threshold
+
+        if not rejected:
+            rejection_open = False
+
+        results[name] = {
+            "rank": rank,
+            "raw_p_value": raw,
+            "adjusted_p_value": adjusted[name],
+            "holm_threshold": threshold,
+            "rejected": rejected,
+        }
+
+    return results
+
+
+def bootstrap_paired_difference(differences, replicates, confidence, seed):
+    differences = _finite_array(differences, "paired bootstrap")
+    if not isinstance(replicates, int) or replicates <= 0:
+        raise ValueError("bootstrap replicates must be positive")
+    rng = np.random.default_rng(int(seed))
+    indexes = rng.integers(0, len(differences), size=(replicates, len(differences)))
+    estimates = np.mean(differences[indexes], axis=1)
+    tail = (1.0 - float(confidence)) / 2.0
+    return {
+        "replicates": replicates,
+        "seed": int(seed),
+        "confidence": float(confidence),
+        "estimate": float(np.mean(differences)),
+        "confidence_interval": [
+            float(np.quantile(estimates, tail)),
+            float(np.quantile(estimates, 1.0 - tail)),
+        ],
+        "bootstrap_standard_error": float(np.std(estimates, ddof=1)),
+    }
+
+
+def paired_sign_flip(differences, exhaustive_max_blocks, monte_carlo_draws, seed):
+    differences = _finite_array(differences, "paired sign-flip analysis")
+    observed = float(np.mean(differences))
+    absolute = np.abs(differences)
+    sample_count = len(differences)
+
+    if sample_count <= int(exhaustive_max_blocks):
+        extreme = 0
+        draws = 1 << sample_count
+
+        for bits in range(draws):
+            signs = np.fromiter(
+                (1.0 if bits & (1 << index) else -1.0 for index in range(sample_count)),
+                dtype=float,
+                count=sample_count,
+            )
+            extreme += float(np.mean(signs * absolute)) <= observed
+
+        p_value = extreme / draws
+        method = "exhaustive"
+
+    else:
+        draws = int(monte_carlo_draws)
+        if draws <= 0:
+            raise ValueError("sign-flip Monte Carlo draws must be positive")
+        rng = np.random.default_rng(int(seed))
+        signs = rng.choice((-1.0, 1.0), size=(draws, sample_count))
+        simulated = np.mean(signs * absolute, axis=1)
+        extreme = int(np.sum(simulated <= observed))
+        p_value = (extreme + 1.0) / (draws + 1.0)
+        method = "monte_carlo"
+
+    return {
+        "method": method,
+        "n": sample_count,
+        "draws": draws,
+        "seed": int(seed),
+        "observed_mean": observed,
+        "alternative": "less",
+        "p_value": float(p_value),
+    }
+
+
+def paired_block_table(records, schedule):
+    by_block = {}
+
+    for record in records:
+        block_id = record["schedule_block_id"]
+        controller = int(record["controller_type"])
+        by_block.setdefault(block_id, {})[controller] = record
+
+    table = []
+
+    for block in schedule:
+        block_id = block["block_id"]
+        controllers = by_block.get(block_id, {})
+
+        if set(controllers) != set(PRIMARY_CONTROLLERS):
+            raise ValueError(f"matched block {block_id} is incomplete")
+
+        row = {
+            "block_id": block_id,
+            "block_index": block["block_index"],
+            "controller_order": block["controller_order"],
+            "controllers": {},
+        }
+
+        for controller in PRIMARY_CONTROLLERS:
+            record = controllers[controller]
+            endpoints = record["result"]["primary_endpoints"]
+            row["controllers"][str(controller)] = {
+                "period": int(record["period"]),
+                "tracking": float(endpoints[PRIMARY_TRACKING_ENDPOINT]),
+                "activity": float(endpoints[PRIMARY_ACTIVITY_ENDPOINT]),
+                "flight_valid": bool(record["gates"]["flight_valid"]),
+            }
+
+        table.append(row)
+
+    return table
+
+
+def paired_contrasts(block_table, endpoint):
+    values = {}
+
+    for contrast, comparator in CONTRAST_CONTROLLERS.items():
+        values[contrast] = np.asarray([
+            row["controllers"]["3"][endpoint]
+            - row["controllers"][str(comparator)][endpoint]
+            for row in block_table
+        ], dtype=float)
+
+    return values
+
+
+def period_adjusted_model(block_table, endpoint):
+    observations = []
+
+    for block_index, row in enumerate(block_table):
+        for controller in PRIMARY_CONTROLLERS:
+            cell = row["controllers"][str(controller)]
+            observations.append((block_index, cell["period"], controller, cell[endpoint]))
+
+    block_count = len(block_table)
+    columns = ["intercept"]
+    columns.extend(f"block[{index}]" for index in range(1, block_count))
+    columns.extend(("period[1]", "period[2]", "controller[2]", "controller[3]"))
+    design = []
+    response = []
+
+    for block_index, period, controller, value in observations:
+        row = [1.0]
+        row.extend(float(block_index == index) for index in range(1, block_count))
+        row.extend((float(period == 1), float(period == 2)))
+        row.extend((float(controller == 2), float(controller == 3)))
+        design.append(row)
+        response.append(value)
+
+    design = np.asarray(design, dtype=float)
+    response = np.asarray(response, dtype=float)
+    coefficients, _residuals, rank, singular_values = np.linalg.lstsq(
+        design, response, rcond=None
+    )
+    residual = response - design @ coefficients
+    degrees_of_freedom = len(response) - rank
+    covariance = None
+
+    if degrees_of_freedom > 0 and rank == design.shape[1]:
+        sigma_squared = float(residual @ residual / degrees_of_freedom)
+        covariance = sigma_squared * np.linalg.inv(design.T @ design)
+
+    controller2_index = columns.index("controller[2]")
+    controller3_index = columns.index("controller[3]")
+    contrast_vectors = {
+        "mode3-minus-pid": np.eye(len(columns))[controller3_index],
+        "mode3-minus-mode2": (
+            np.eye(len(columns))[controller3_index]
+            - np.eye(len(columns))[controller2_index]
+        ),
+    }
+    contrasts = {}
+
+    for name, vector in contrast_vectors.items():
+        variance = float(vector @ covariance @ vector) if covariance is not None else math.nan
+        contrasts[name] = {
+            "estimate": float(vector @ coefficients),
+            "standard_error": math.sqrt(max(variance, 0.0)) if math.isfinite(variance) else math.nan,
+        }
+
+    return {
+        "endpoint": endpoint,
+        "fixed_effects": ["block", "period", "controller"],
+        "observations": len(response),
+        "columns": columns,
+        "rank": int(rank),
+        "degrees_of_freedom": int(degrees_of_freedom),
+        "condition_number": (
+            float(singular_values[0] / singular_values[-1])
+            if len(singular_values) and singular_values[-1] > 0.0 else math.inf
+        ),
+        "residual_sum_squares": float(residual @ residual),
+        "contrasts": contrasts,
+    }
+
+
+def primary_inference(block_table, statistics_profile):
+    tracking_spec = statistics_profile["tracking_noninferiority"]
+    activity_spec = statistics_profile["activity_superiority"]
+    all_gates_valid = all(
+        cell["flight_valid"]
+        for row in block_table
+        for cell in row["controllers"].values()
+    )
+    tracking_differences = paired_contrasts(block_table, "tracking")
+    tracking = {}
+
+    for name in tracking_spec["contrasts"]:
+        summary = paired_t_summary(
+            tracking_differences[name],
+            float(tracking_spec["one_sided_alpha_each"]),
+            "less",
+            margin=float(tracking_spec["margin_rad_s"]),
+        )
+        summary["noninferiority_passed"] = (
+            summary["upper_confidence_bound"]
+            <= float(tracking_spec["margin_rad_s"])
+        )
+        tracking[name] = summary
+
+    tracking_gate_passed = all(
+        tracking[name]["noninferiority_passed"]
+        for name in tracking_spec["contrasts"]
+    )
+    activity_differences = paired_contrasts(block_table, "activity")
+    activity = {
+        name: paired_t_summary(
+            activity_differences[name],
+            float(activity_spec["family_wise_alpha"]),
+            "less",
+        )
+        for name in activity_spec["contrasts"]
+    }
+    holm = holm_adjust(
+        {name: summary["p_value"] for name, summary in activity.items()},
+        float(activity_spec["family_wise_alpha"]),
+    )
+
+    for name, decision in holm.items():
+        activity[name].update(decision)
+        activity[name]["superiority_passed"] = (
+            tracking_gate_passed
+            and activity[name]["estimate"] < 0.0
+            and decision["rejected"]
+        )
+
+    activity_gate_passed = tracking_gate_passed and all(
+        activity[name]["superiority_passed"]
+        for name in activity_spec["contrasts"]
+    )
+    return {
+        "experimental_unit": statistics_profile["experimental_unit"],
+        "block_count": len(block_table),
+        "all_run_gates_valid": all_gates_valid,
+        "tracking_noninferiority": tracking,
+        "tracking_gate_passed": tracking_gate_passed,
+        "activity_superiority": activity,
+        "activity_gate_passed": activity_gate_passed,
+        "hierarchical_decision": bool(
+            all_gates_valid and tracking_gate_passed and activity_gate_passed
+        ),
+    }
+
+
+def sensitivity_analyses(block_table, statistics_profile):
+    sensitivity = statistics_profile["sensitivity"]
+    results = {}
+
+    for endpoint in ("tracking", "activity"):
+        differences = paired_contrasts(block_table, endpoint)
+        results[endpoint] = {}
+
+        for contrast, values in differences.items():
+            results[endpoint][contrast] = {
+                "block_bootstrap": bootstrap_paired_difference(
+                    values, **sensitivity["block_bootstrap"]
+                ),
+                "paired_sign_flip": paired_sign_flip(
+                    values, **sensitivity["paired_sign_flip"]
+                ),
+            }
+
+        results[endpoint]["period_adjusted_model"] = period_adjusted_model(
+            block_table, endpoint
+        )
+
+    return results
+
+
+def pilot_sample_size(block_table, statistics_profile):
+    from scipy import stats as scipy_stats
+
+    pilot = statistics_profile["pilot"]
+    tracking = statistics_profile["tracking_noninferiority"]
+    power = float(pilot["power"])
+    alpha = float(tracking["one_sided_alpha_each"])
+    z_sum = float(scipy_stats.norm.ppf(1.0 - alpha) + scipy_stats.norm.ppf(power))
+    criteria = {}
+
+    for endpoint, effect in (
+        ("tracking", float(tracking["margin_rad_s"])),
+        ("activity", float(pilot["activity_effect"])),
+    ):
+        for contrast, values in paired_contrasts(block_table, endpoint).items():
+            values = _finite_array(values, "pilot sample-size analysis")
+            standard_deviation = float(np.std(values, ddof=1))
+            raw_blocks = (z_sum * standard_deviation / effect) ** 2
+            rounded = int(
+                math.ceil(raw_blocks / int(pilot["round_to_multiple"]))
+                * int(pilot["round_to_multiple"])
+            )
+            bounded = max(int(pilot["sample_size_min_blocks"]), rounded)
+            capped = min(int(pilot["sample_size_max_blocks"]), bounded)
+            criteria[f"{endpoint}:{contrast}"] = {
+                "standard_deviation": standard_deviation,
+                "effect": effect,
+                "raw_blocks": raw_blocks,
+                "rounded_blocks": rounded,
+                "recommended_blocks": capped,
+                "exceeds_cap": rounded > int(pilot["sample_size_max_blocks"]),
+            }
+
+    recommended = max(item["recommended_blocks"] for item in criteria.values())
+    return {
+        "power": power,
+        "one_sided_alpha": alpha,
+        "criteria": criteria,
+        "recommended_blocks": recommended,
+        "any_criterion_exceeds_cap": any(
+            item["exceeds_cap"] for item in criteria.values()
+        ),
+        "confirmatory_conclusion": False,
+    }
+
+
+def terminal_growth_ratio(airborne_result):
+    terminal_segment = max(
+        airborne_result["segments"], key=lambda segment: segment["end_s"]
+    )
+    return max(
+        terminal_segment["axes"][axis]["growth_ratio"]
+        for axis in ("roll", "pitch")
+    )
+
+
+def analyze_canonical_record(record, args, config, document=None, resource_metrics=None):
+    document = study.load_study_definition() if document is None else document
+    expected_controller = int(record["controller_type"])
+    log_path = Path(record["path"])
+    result = analyze_log(log_path, analysis_args(args, config))
+    airborne = analyze_airborne_log(
+        log_path,
+        terminal_window_s=args.terminal_window,
+        cutoff_hz=args.rate_osc_cutoff,
+        growth_floor=args.terminal_growth_floor,
+    )
+    result["metrics"] = canonical_metric_map(
+        result, terminal_growth_ratio(airborne)
+    )
+    protocol = study.resolve_protocol(getattr(args, "protocol", "primary-native-v1"), document)
+    gates = study.evaluate_gate_profile(
+        result["metrics"],
+        expected_controller,
+        protocol["gate_profile_id"],
+        document,
+        resource_metrics=resource_metrics,
+    )
+    declared_hash = record.get("ulog_sha256")
+    provenance = {
+        "controller_type_matches": result["controller_type"] == expected_controller,
+        "canonical_card_matches": bool(result["canonical_card"]["passed"]),
+        "logging_profile_matches": bool(result["logging_check"]["passed"]),
+        "declared_ulog_hash_matches": (
+            declared_hash is None or declared_hash == result["ulog_sha256"]
+        ),
+    }
+    run_valid = gates["flight_valid"] and all(provenance.values())
+    return {
+        **record,
+        "controller_type": expected_controller,
+        "path": log_path,
+        "ulog_sha256": result["ulog_sha256"],
+        "result": result,
+        "airborne": airborne,
+        "gates": gates,
+        "provenance": provenance,
+        "run_valid": run_valid,
+    }
+
+
+def validate_confirmatory_run_provenance(records, freeze):
+    for record in records:
+        result = record["result"]
+        firmware = result["firmware_metadata"]
+        reported_revision = firmware.get("ver_sw") or firmware.get("build_git_version")
+
+        if reported_revision != freeze["firmware_reported_revision"]:
+            raise ValueError(
+                f"confirmatory run {record['attempt_id']} firmware revision does not match freeze"
+            )
+
+        card_id = result["canonical_card"].get("card_id")
+        card_hash = result["canonical_card"].get("card_sha256")
+
+        if freeze["cards"].get(card_id) != card_hash:
+            raise ValueError(
+                f"confirmatory run {record['attempt_id']} card does not match freeze"
+            )
+
+        if not result["canonical_card"].get("passed"):
+            raise ValueError(
+                f"confirmatory run {record['attempt_id']} lacks an exact typed card match"
+            )
+
+        if not result["logging_check"].get("passed"):
+            raise ValueError(
+                f"confirmatory run {record['attempt_id']} logging contract is incomplete"
+            )
+
+        declared_hash = record.get("ulog_sha256")
+
+        if declared_hash is None or declared_hash != result["ulog_sha256"]:
+            raise ValueError(
+                f"confirmatory run {record['attempt_id']} lacks an exact closed-log hash"
+            )
+
+
+def analyze_canonical_campaign(payload, args, config, input_root=None, document=None,
+                               freeze=None, resource_metrics=None):
+    document = study.load_study_definition() if document is None else document
+    validated = validate_canonical_campaign(payload, document, freeze)
+    input_root = Path.cwd() if input_root is None else Path(input_root)
+    analyzed = []
+
+    for source_record in payload["records"]:
+        record = dict(source_record)
+        path = Path(record["path"])
+        record["path"] = path if path.is_absolute() else input_root / path
+        analyzed.append(
+            analyze_canonical_record(
+                record, args, config, document, resource_metrics=resource_metrics
+            )
+        )
+
+    included_attempts = set(validated["included_attempt_ids"])
+    included = [
+        record for record in analyzed if record["attempt_id"] in included_attempts
+    ]
+
+    if payload["evidence_class"] == "confirmatory":
+        validate_confirmatory_run_provenance(included, freeze)
+
+    block_table = paired_block_table(included, validated["schedule"])
+    statistics_profile = study.resolve_statistics_profile(
+        validated["protocol"]["statistics_profile_id"], document
+    )
+    inference = None
+    sensitivity = None
+    sizing = None
+
+    if payload["evidence_class"] == "confirmatory":
+        inference = primary_inference(block_table, statistics_profile)
+        sensitivity = sensitivity_analyses(block_table, statistics_profile)
+
+    elif payload["evidence_class"] == "pilot":
+        sensitivity = sensitivity_analyses(block_table, statistics_profile)
+        sizing = pilot_sample_size(block_table, statistics_profile)
+
+    return {
+        "validated": validated,
+        "records": analyzed,
+        "included_records": included,
+        "block_table": block_table,
+        "primary_inference": inference,
+        "sensitivities": sensitivity,
+        "pilot_sizing": sizing,
+    }
+
+
 def print_comparison(records, primary_controller, compare_controller):
     print("\ncomparison summary:")
     grouped = {primary_controller: [], compare_controller: []}
@@ -942,12 +1737,177 @@ def campaign_artifact(args, config, records, decisions):
     }
 
 
-def write_campaign_artifact(path, artifact):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(json_value(artifact), indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
+def artifact_sha256(artifact):
+    payload = json_value(artifact)
+    payload.pop("artifact_sha256", None)
+    return study.object_sha256(payload)
+
+
+def relative_path(path, root):
+    path = Path(path).resolve()
+    root = Path(root).resolve()
+
+    try:
+        return str(path.relative_to(root))
+    except ValueError as error:
+        raise ValueError(f"artifact path is outside repository root: {path}") from error
+
+
+def canonical_campaign_artifact(payload, campaign, document=None, freeze=None,
+                                root=None):
+    document = study.load_study_definition() if document is None else document
+    root = Path(__file__).resolve().parents[1] if root is None else Path(root).resolve()
+    protocol = campaign["validated"]["protocol"]
+    gate_profile = study.resolve_gate_profile(protocol["gate_profile_id"], document)
+    endpoint_profile = study.resolve_endpoint_profile(
+        protocol["endpoint_profile_id"], document
     )
+    statistics_profile = study.resolve_statistics_profile(
+        protocol["statistics_profile_id"], document
+    )
+    logging_profile = study.resolve_logging_profile(document)
+    shared_policy = study.resolve_shared_platform_policy(document)
+    cards = {
+        str(controller): study.resolve_card(
+            next(
+                card_id
+                for card_id in protocol["card_ids"]
+                if int(study.resolve_card(card_id, document)["controller_type"])
+                == controller
+            ),
+            document,
+            protocol["protocol_id"],
+        )
+        for controller in PRIMARY_CONTROLLERS
+    }
+    records = []
+
+    for record in campaign["records"]:
+        result = record["result"]
+        records.append({
+            "schedule_block_id": record["schedule_block_id"],
+            "attempt_id": record["attempt_id"],
+            "period": record["period"],
+            "controller_type": record["controller_type"],
+            "path": relative_path(record["path"], root),
+            "source_evidence_class": record["source_evidence_class"],
+            "legacy": record["legacy"],
+            "replacement_for": record.get("replacement_for"),
+            "exclusion_reason": record.get("exclusion_reason"),
+            "exclusion_evidence": record.get("exclusion_evidence"),
+            "ulog_sha256": result["ulog_sha256"],
+            "analysis_result_sha256": result["analysis_result_sha256"],
+            "firmware_metadata": result["firmware_metadata"],
+            "logging_check": result["logging_check"],
+            "canonical_card": result["canonical_card"],
+            "primary_endpoints": result["primary_endpoints"],
+            "metrics": result["metrics"],
+            "gates": record["gates"],
+            "provenance": record["provenance"],
+            "run_valid": record["run_valid"],
+        })
+
+    git = git_state(root)
+    if payload["evidence_class"] == "confirmatory" and git["dirty"]:
+        raise ValueError("confirmatory artifacts require a clean Git tree")
+
+    artifact = {
+        "schema_id": CAMPAIGN_ARTIFACT_SCHEMA_ID,
+        "schema_version": CAMPAIGN_ARTIFACT_SCHEMA_VERSION,
+        "artifact_sha256": "",
+        "study": {
+            "study_id": document["study_id"],
+            "study_definition_sha256": study.object_sha256(document),
+            "protocol_id": protocol["protocol_id"],
+            "protocol_sha256": protocol["protocol_sha256"],
+            "evidence_class": payload["evidence_class"],
+        },
+        "profiles": {
+            "gate": {
+                "id": gate_profile["gate_profile_id"],
+                "sha256": gate_profile["gate_profile_sha256"],
+            },
+            "endpoint": {
+                "id": endpoint_profile["endpoint_profile_id"],
+                "sha256": endpoint_profile["endpoint_profile_sha256"],
+            },
+            "statistics": {
+                "id": statistics_profile["statistics_profile_id"],
+                "sha256": statistics_profile["statistics_profile_sha256"],
+            },
+            "logging": {
+                "SDLOG_PROFILE": logging_profile["SDLOG_PROFILE"],
+                "sha256": logging_profile["logging_profile_sha256"],
+                "ulog_schema_sha256": study.ulog_schema_sha256(document, root),
+            },
+            "shared_policy": {
+                "id": shared_policy["policy_id"],
+                "sha256": shared_policy["policy_sha256"],
+            },
+        },
+        "cards": {
+            controller: {
+                "card_id": card["card_id"],
+                "card_sha256": card["card_sha256"],
+            }
+            for controller, card in cards.items()
+        },
+        "freeze": (
+            None if freeze is None else {
+                "freeze_id": freeze["freeze_id"],
+                "freeze_sha256": study.object_sha256(freeze),
+            }
+        ),
+        "schedule": campaign["validated"]["schedule"],
+        "included_attempt_ids": campaign["validated"]["included_attempt_ids"],
+        "records": records,
+        "matched_block_table": campaign["block_table"],
+        "primary_inference": campaign["primary_inference"],
+        "sensitivities": campaign["sensitivities"],
+        "pilot_sizing": campaign["pilot_sizing"],
+        "analysis_environment": study.analysis_environment(
+            include_scipy=payload["evidence_class"] in ("pilot", "confirmatory")
+        ),
+        "source_bundle_manifest": study.study_source_bundle_manifest(document, root),
+        "source_bundle_sha256": study.study_source_bundle_sha256(document, root),
+        "git": git,
+        "limitations": [
+            "Dirty Git state limits this artifact to development or pilot evidence."
+        ] if git["dirty"] else [],
+        "disposition": {
+            "all_included_runs_valid": all(
+                record["run_valid"] for record in campaign["included_records"]
+            ),
+            "confirmatory_passed": (
+                campaign["primary_inference"]["hierarchical_decision"]
+                if campaign["primary_inference"] is not None else None
+            ),
+        },
+    }
+    artifact["artifact_sha256"] = artifact_sha256(artifact)
+    return artifact
+
+
+def write_campaign_artifact(path, artifact):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    if path.exists():
+        raise FileExistsError(f"refusing to overwrite existing artifact: {path}")
+
+    payload = json.dumps(json_value(artifact), indent=2, sort_keys=True) + "\n"
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary_name, path)
+    finally:
+        Path(temporary_name).unlink(missing_ok=True)
 
 
 def build_run_args(args, controller, live):
@@ -957,6 +1917,71 @@ def build_run_args(args, controller, live):
     apply_expected = controller == 3 or args.apply_expected_parameters or args.compare_controller is not None
     run_args.parameter_overrides = expected_controller_parameters(run_args) if live and apply_expected else {}
     return run_args
+
+
+def run_canonical_cli(args, config):
+    args.canonical_scenario = True
+    input_path = Path(args.campaign_input)
+    payload = load_campaign_input(input_path)
+    args.protocol = payload["protocol_id"]
+    document = study.load_study_definition(args.study_definition)
+    freeze = None
+
+    if args.freeze is not None:
+        freeze = json.loads(Path(args.freeze).read_text(encoding="utf-8"))
+
+    if payload["evidence_class"] == "confirmatory":
+        if freeze is None:
+            raise ValueError("confirmatory analysis requires a freeze manifest")
+        if args.artifact is None:
+            raise ValueError("confirmatory analysis requires an immutable artifact path")
+        root = Path(__file__).resolve().parents[1]
+        runtime = {
+            "git_sha": git_state(root)["head"],
+            "target": freeze["target"],
+            "toolchain": freeze["toolchain"],
+            "build_config": freeze["build_config"],
+            "firmware_artifact_sha256": freeze["firmware_artifact_sha256"],
+            "firmware_reported_revision": freeze["firmware_reported_revision"],
+            "full_parameter_sha256": freeze["full_parameter_sha256"],
+            "source_bundle_sha256": study.study_source_bundle_sha256(document, root),
+            "cards": freeze["cards"],
+            "study_definition_sha256": study.object_sha256(document),
+            "ulog_schema_sha256": study.ulog_schema_sha256(document, root),
+            "analysis_environment": study.analysis_environment(include_scipy=True),
+        }
+        study.validate_analysis_runtime(freeze, runtime, document)
+
+    campaign = analyze_canonical_campaign(
+        payload,
+        args,
+        config,
+        input_root=input_path.parent,
+        document=document,
+        freeze=freeze,
+    )
+    artifact = canonical_campaign_artifact(
+        payload, campaign, document=document, freeze=freeze
+    )
+
+    if args.artifact is not None:
+        write_campaign_artifact(args.artifact, artifact)
+        print(f"campaign artifact: {args.artifact}")
+
+    all_valid = artifact["disposition"]["all_included_runs_valid"]
+    confirmatory_passed = artifact["disposition"]["confirmatory_passed"]
+
+    if payload["evidence_class"] == "confirmatory":
+        passed = all_valid and confirmatory_passed is True
+    else:
+        passed = all_valid
+
+    print(
+        f"{'CAMPAIGN PASSED' if passed else 'CAMPAIGN FAILED'} "
+        f"evidence={payload['evidence_class']} blocks={payload['block_count']} "
+        f"artifact_sha256={artifact['artifact_sha256']}"
+    )
+    return 0 if passed else 2
 
 
 def main():
@@ -974,6 +1999,22 @@ def main():
     parser.add_argument("--yaw-settle-threshold-deg", type=float, default=5.0)
     parser.add_argument("--yaw-settle-dwell", type=float, default=0.25)
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument(
+        "--campaign-input",
+        type=Path,
+        help="analyze a canonical versioned Mode 0/2/3 campaign input",
+    )
+    parser.add_argument(
+        "--protocol",
+        default="primary-native-v1",
+        help="canonical study protocol used for card resolution",
+    )
+    parser.add_argument(
+        "--study-definition",
+        type=Path,
+        default=study.DEFAULT_STUDY_PATH,
+    )
+    parser.add_argument("--freeze", type=Path)
     parser.add_argument("--log", action="append", type=Path, help="analyze an existing log instead of flying")
     parser.add_argument(
         "--campaign-log",
@@ -987,8 +2028,8 @@ def main():
         help="write a machine-readable campaign manifest and result",
     )
     parser.add_argument("--startup-wait", type=float, default=35.0)
-    parser.add_argument("--controller", type=int, choices=(1, 2, 3), default=1)
-    parser.add_argument("--compare-controller", type=int, choices=(1, 2, 3))
+    parser.add_argument("--controller", type=int, choices=(0, 1, 2, 3), default=1)
+    parser.add_argument("--compare-controller", type=int, choices=(0, 1, 2, 3))
     parser.add_argument("--sitl-target", choices=("gz_uav985", "gz_uav985_flow"), default="gz_uav985")
     parser.add_argument("--final-s", type=float, default=1.0)
     parser.add_argument("--motor-low", type=float, default=0.05)
@@ -1083,6 +2124,12 @@ def main():
         help="apply the expected controller signature to a locally launched UDP SITL instance",
     )
     args = parser.parse_args()
+    config = GridConfig(args.move, args.hold, args.accel_scale)
+
+    if args.campaign_input is not None:
+        if args.log or args.campaign_log:
+            raise ValueError("--campaign-input cannot be combined with legacy log inputs")
+        return run_canonical_cli(args, config)
 
     existing_logs = bool(args.log or args.campaign_log)
 
@@ -1113,7 +2160,6 @@ def main():
         if not looks_like_local_udp(args.connection):
             raise ValueError("controller-card overrides are restricted to explicit localhost UDP SITL")
 
-    config = GridConfig(args.move, args.hold, args.accel_scale)
     records = []
     all_failures = []
 
