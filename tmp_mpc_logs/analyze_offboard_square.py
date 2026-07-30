@@ -40,29 +40,51 @@ def optional_dataset(ulog, name):
 
 def ulog_logging_check(ulog, controller_type, document=None):
     profile = study.resolve_logging_profile(document)
-    available_topics = sorted({data.name for data in ulog.data_list})
+    topic_data = {data.name: data.data for data in ulog.data_list}
+    available_topics = sorted(topic_data)
     required_topics = list(profile["required_topics"])
+    required_fields = {
+        topic: set(fields) for topic, fields in profile["required_fields"].items()
+    }
 
     if int(controller_type) == 2:
         required_topics.extend(profile["mode2_required_topics"])
+        field_profile = profile["mode2_required_fields"]
 
     elif int(controller_type) == 3:
         required_topics.extend(profile["mode3_required_topics"])
+        field_profile = profile["mode3_required_fields"]
+
+    else:
+        field_profile = {}
+
+    for topic, fields in field_profile.items():
+        required_fields.setdefault(topic, set()).update(fields)
 
     required_topics = sorted(set(required_topics))
     missing_topics = sorted(set(required_topics) - set(available_topics))
+    missing_fields = {
+        topic: sorted(set(fields) - set(topic_data[topic]))
+        for topic, fields in sorted(required_fields.items())
+        if topic in topic_data and set(fields) - set(topic_data[topic])
+    }
     actual_profile = ulog.initial_parameters.get("SDLOG_PROFILE")
     return {
         "logging_profile_sha256": profile["logging_profile_sha256"],
         "required_topics": required_topics,
         "available_topics": available_topics,
         "missing_topics": missing_topics,
+        "required_fields": {
+            topic: sorted(fields) for topic, fields in sorted(required_fields.items())
+        },
+        "missing_fields": missing_fields,
         "expected_SDLOG_PROFILE": profile["SDLOG_PROFILE"],
         "logged_SDLOG_PROFILE": (
             int(actual_profile) if actual_profile is not None else None
         ),
         "passed": (
             not missing_topics
+            and not missing_fields
             and actual_profile is not None
             and int(actual_profile) == int(profile["SDLOG_PROFILE"])
         ),

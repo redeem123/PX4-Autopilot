@@ -47,7 +47,8 @@ class FakeMavlink:
 class FakeTransport:
     def __init__(self, parameters, boot_ms=50000, armed=False, version_hex="a" * 40,
                  count_delta=0, conflict_duplicate=False, omit_indices=(),
-                 arm_on_write=None, corrupt_write=None):
+                 arm_on_write=None, corrupt_write=None,
+                 prepend_named_response=False):
         self.parameters = STUDY.normalize_parameter_snapshot(parameters)
         self.names = list(sorted(self.parameters))
         self.boot_ms = boot_ms
@@ -58,6 +59,7 @@ class FakeTransport:
         self.omit_indices = set(omit_indices)
         self.arm_on_write = arm_on_write
         self.corrupt_write = corrupt_write
+        self.prepend_named_response = prepend_named_response
         self.queue = deque()
         self.target_system = 1
         self.target_component = 1
@@ -101,6 +103,10 @@ class FakeTransport:
 
     def param_request_list_send(self, target_system, target_component):
         count = len(self.names)
+        if self.prepend_named_response and self.names:
+            self.queue.append(self.parameter_message(
+                self.names[0], 0xFFFF
+            ))
         indices = list(range(count))[::-1]
         if self.count_delta and indices:
             first = indices.pop(0)
@@ -219,12 +225,55 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(record["parameters"], target["expected_parameters"])
         self.assertTrue(record["download"]["complete"])
 
+    def test_download_ignores_delayed_named_read_response(self):
+        target = self.target()
+        transport = FakeTransport(
+            target["expected_parameters"], prepend_named_response=True
+        )
+        client = INSTALLER.MavlinkParameterClient(
+            transport, FakeMavlink, clock=FakeClock()
+        )
+
+        record = client.download_all_parameters()
+
+        self.assertEqual(record["parameters"], target["expected_parameters"])
+        self.assertTrue(record["download"]["complete"])
+
     def test_download_recovers_missing_indices(self):
         target = self.target()
         transport = FakeTransport(target["expected_parameters"], omit_indices={2, 5})
         client = INSTALLER.MavlinkParameterClient(transport, FakeMavlink, clock=FakeClock())
         record = client.download_all_parameters(timeout=0.8)
         self.assertEqual(record["download"]["retry_count"], 2)
+
+    def test_read_only_type_failure_preserves_full_download(self):
+        target = self.target("uav985-mode3-allocator-aware-candidate-v1")
+        parameters = dict(target["expected_parameters"])
+        parameters.pop("MC_AST_ABL")
+        transport = FakeTransport(parameters)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            with self.assertRaisesRegex(INSTALLER.InstallationError, "MC_AST_ABL is missing"):
+                INSTALLER.run_installation(
+                    self.make_args(
+                        path,
+                        card="uav985-mode3-allocator-aware-candidate-v1",
+                        apply=False,
+                    ),
+                    connection_factory=lambda port, baud: (transport, FakeMavlink),
+                    clock=FakeClock(),
+                )
+
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            full_before = saved["snapshots"]["full_before"]
+            self.assertIsNotNone(full_before)
+            self.assertEqual(full_before["parameters"], parameters)
+            self.assertEqual(saved["full_parameter_before_sha256"], full_before["sha256"])
+            self.assertTrue(saved["installation_integrity"]["full_parameter_downloads_complete"])
+            self.assertIsNone(saved["snapshots"]["target_before"])
+            self.assertEqual(saved["failure"]["stage"], "preflight_types")
+            self.assertEqual(saved["ordered_writes"], [])
 
     def test_conflicting_duplicate_and_changing_count_fail_closed(self):
         target = self.target()

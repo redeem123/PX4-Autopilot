@@ -571,7 +571,8 @@ def validate_study_definition(document):
         logging_profile,
         (
             "SDLOG_PROFILE", "required_topics", "mode2_required_topics",
-            "mode3_required_topics", "message_definition_paths",
+            "mode3_required_topics", "required_fields", "mode2_required_fields",
+            "mode3_required_fields", "message_definition_paths",
         ),
         "logging profile",
     )
@@ -582,6 +583,18 @@ def validate_study_definition(document):
         values = logging_profile[field]
         if not isinstance(values, list) or not values or len(values) != len(set(values)):
             raise StudyDefinitionError(f"logging profile {field} is invalid")
+    for field in (
+        "required_fields", "mode2_required_fields", "mode3_required_fields",
+    ):
+        field_map = logging_profile[field]
+        if not isinstance(field_map, dict) or not field_map:
+            raise StudyDefinitionError(f"logging profile {field} is invalid")
+        for topic, fields in field_map.items():
+            if not isinstance(topic, str) or not topic \
+                    or not isinstance(fields, list) or not fields \
+                    or len(fields) != len(set(fields)) \
+                    or any(not isinstance(name, str) or not name for name in fields):
+                raise StudyDefinitionError(f"logging profile {field} is invalid")
 
     protocol_ids = set()
     for protocol in document["protocols"]:
@@ -1338,22 +1351,25 @@ def validate_analysis_runtime(freeze, runtime_context, document=None):
     document = load_study_definition() if document is None else document
     if not isinstance(runtime_context, dict):
         raise StudyDefinitionError("analysis runtime context must be an object")
+    _require_keys(
+        runtime_context,
+        (
+            "git_sha", "source_bundle_sha256", "cards",
+            "study_definition_sha256", "ulog_schema_sha256",
+            "analysis_environment",
+        ),
+        "analysis runtime context",
+    )
     for field in (
-        "git_sha", "target", "toolchain", "build_config", "firmware_artifact_sha256",
-        "firmware_reported_revision", "full_parameter_sha256", "source_bundle_sha256",
+        "git_sha", "source_bundle_sha256", "cards",
+        "study_definition_sha256", "ulog_schema_sha256",
     ):
-        if runtime_context.get(field) != freeze[field]:
+        if runtime_context[field] != freeze[field]:
             raise StudyDefinitionError(f"runtime freeze mismatch: {field}")
-    if runtime_context.get("cards") != freeze["cards"]:
-        raise StudyDefinitionError("runtime freeze mismatch: cards")
-    if runtime_context.get("study_definition_sha256") not in (None, freeze["study_definition_sha256"]):
-        raise StudyDefinitionError("runtime freeze mismatch: study_definition_sha256")
-    if runtime_context.get("ulog_schema_sha256") not in (None, freeze["ulog_schema_sha256"]):
-        raise StudyDefinitionError("runtime freeze mismatch: ulog_schema_sha256")
-    environment = runtime_context.get("analysis_environment")
-    if environment is not None:
-        require_scipy = freeze["statistics_profile_id"] == "paired-three-arm-v1"
-        validate_analysis_environment(
-            freeze["analysis_environment"], environment, require_scipy=require_scipy
-        )
+    require_scipy = freeze["statistics_profile_id"] == "paired-three-arm-v1"
+    validate_analysis_environment(
+        freeze["analysis_environment"],
+        runtime_context["analysis_environment"],
+        require_scipy=require_scipy,
+    )
     return True

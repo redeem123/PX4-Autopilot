@@ -55,6 +55,20 @@ class Uav985RateControlStudyTest(unittest.TestCase):
         self.assertEqual(schema["properties"]["schema_version"]["const"], 1)
         self.assertEqual(set(schema["properties"]["controllers"]["required"]), {"0", "2", "3"})
 
+    def test_logging_profile_freezes_required_field_schemas(self):
+        profile = STUDY.resolve_logging_profile(self.document)
+        self.assertIn("vehicle_torque_setpoint", profile["required_fields"])
+        self.assertIn(
+            "timestamp_sample", profile["required_fields"]["vehicle_torque_setpoint"]
+        )
+        self.assertIn("model_valid", profile["mode2_required_fields"]["rate_ctrl_status"])
+        self.assertIn("abl", profile["mode3_required_fields"]["astsmc_status"])
+
+        broken = copy.deepcopy(self.document)
+        broken["logging_profile"]["mode3_required_fields"] = {}
+        with self.assertRaisesRegex(STUDY.StudyDefinitionError, "mode3_required_fields"):
+            STUDY.validate_study_definition(broken)
+
     def test_primary_scenario_freezes_analysis_timing_and_geometry(self):
         scenario = STUDY.resolve_scenario("offboard-square-smooth-v1", self.document)
         requirements = scenario["requirements"]
@@ -445,9 +459,9 @@ class Uav985RateControlStudyTest(unittest.TestCase):
         runtime = {
             field: freeze[field]
             for field in (
-                "git_sha", "target", "toolchain", "build_config",
-                "firmware_artifact_sha256", "firmware_reported_revision",
-                "full_parameter_sha256", "source_bundle_sha256", "cards",
+                "git_sha", "source_bundle_sha256", "cards",
+                "study_definition_sha256", "ulog_schema_sha256",
+                "analysis_environment",
             )
         }
         self.assertTrue(STUDY.validate_freeze_manifest(freeze, runtime, document))
@@ -467,13 +481,13 @@ class Uav985RateControlStudyTest(unittest.TestCase):
         runtime = {
             field: freeze[field]
             for field in (
-                "git_sha", "target", "toolchain", "build_config",
-                "firmware_artifact_sha256", "firmware_reported_revision",
-                "full_parameter_sha256", "source_bundle_sha256", "cards",
+                "git_sha", "source_bundle_sha256", "cards",
+                "study_definition_sha256", "ulog_schema_sha256",
+                "analysis_environment",
             )
         }
-        runtime["firmware_artifact_sha256"] = "f" * 64
-        with self.assertRaisesRegex(STUDY.StudyDefinitionError, "firmware_artifact_sha256"):
+        runtime["source_bundle_sha256"] = "f" * 64
+        with self.assertRaisesRegex(STUDY.StudyDefinitionError, "source_bundle_sha256"):
             STUDY.validate_freeze_manifest(freeze, runtime, document)
 
     def test_freeze_requires_passing_resource_qualification(self):
@@ -490,6 +504,18 @@ class Uav985RateControlStudyTest(unittest.TestCase):
         ] = 501.0
         with self.assertRaisesRegex(STUDY.StudyDefinitionError, "frozen gates"):
             STUDY.validate_freeze_manifest(freeze, document=document)
+
+    def test_analysis_runtime_requires_independently_observed_fields(self):
+        document, freeze = self.make_freeze(self.document)
+        runtime = {
+            "git_sha": freeze["git_sha"],
+            "source_bundle_sha256": freeze["source_bundle_sha256"],
+            "cards": freeze["cards"],
+            "study_definition_sha256": freeze["study_definition_sha256"],
+            "ulog_schema_sha256": freeze["ulog_schema_sha256"],
+        }
+        with self.assertRaisesRegex(STUDY.StudyDefinitionError, "missing"):
+            STUDY.validate_analysis_runtime(freeze, runtime, document)
 
     def test_freeze_rejects_schema_source_and_analysis_environment_mismatches(self):
         document, freeze = self.make_freeze(self.document)

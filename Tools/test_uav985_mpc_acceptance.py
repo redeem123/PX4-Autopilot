@@ -242,6 +242,53 @@ class PrimaryEndpointTest(unittest.TestCase):
             np.ones(3),
         )
 
+    def test_logging_contract_rejects_missing_required_field(self):
+        document = ANALYZER.study.load_study_definition()
+        profile = ANALYZER.study.resolve_logging_profile(document)
+        topic_names = set(profile["required_topics"])
+        topic_names.update(profile["mode3_required_topics"])
+        data_list = []
+
+        for topic in sorted(topic_names):
+            fields = set(profile["required_fields"].get(topic, []))
+            fields.update(profile["mode3_required_fields"].get(topic, []))
+            data_list.append(Namespace(
+                name=topic,
+                data={field: np.zeros(1) for field in fields},
+            ))
+
+        ulog = Namespace(
+            data_list=data_list,
+            initial_parameters={"SDLOG_PROFILE": profile["SDLOG_PROFILE"]},
+        )
+        complete = ANALYZER.ulog_logging_check(ulog, 3, document)
+        self.assertTrue(complete["passed"])
+
+        astsmc = next(data for data in data_list if data.name == "astsmc_status")
+        astsmc.data.pop("abl")
+        incomplete = ANALYZER.ulog_logging_check(ulog, 3, document)
+        self.assertFalse(incomplete["passed"])
+        self.assertEqual(incomplete["missing_fields"], {"astsmc_status": ["abl"]})
+
+    def test_analysis_hash_changes_when_final_metrics_change(self):
+        result = {
+            "controller_type": 3,
+            "canonical_card": {"passed": True},
+            "logging_check": {"passed": True},
+            "firmware_metadata": {"ver_sw": "a" * 40},
+            "frozen_square_window": {"start_s": 8.0, "end_s": 28.8},
+            "metrics": {"rate.terminal_growth_ratio": 1.0},
+            "primary_endpoints": {
+                "roll-pitch-rate-error-rms": 0.1,
+                "roll-pitch-hf-torque-rms": 0.01,
+            },
+            "ulog_sha256": "b" * 64,
+        }
+        first = ANALYZER.refresh_analysis_result_sha256(result)
+        result["metrics"]["rate.terminal_growth_ratio"] = 2.0
+        second = ANALYZER.refresh_analysis_result_sha256(result)
+        self.assertNotEqual(first, second)
+
 
 class ControllerParameterTest(unittest.TestCase):
     def test_controller_specific_parameter_branches(self):
@@ -284,18 +331,147 @@ class ControllerParameterTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             ANALYZER.torque_limit_prefix(4)
 
-    def test_type_three_launch_defaults_and_override_precedence(self):
-        defaults = GRID.default_sitl_parameter_overrides(3)
-        overridden = GRID.effective_parameter_overrides(3, {"MC_AST_K1_R": 6.0})
+    def test_primary_launch_defaults_resolve_canonical_cards(self):
+        pid = GRID.default_sitl_parameter_overrides(0)
+        smc = GRID.default_sitl_parameter_overrides(2)
+        ast = GRID.default_sitl_parameter_overrides(3)
+        context = GRID.canonical_launch_context(3)
 
-        self.assertEqual(defaults["SDLOG_PROFILE"], 25)
-        self.assertEqual(defaults["MC_AST_CFG"], 1)
-        self.assertEqual(defaults["MC_AST_J_R"], 0.040461)
-        self.assertEqual(defaults["MC_AST_TRK_B"], 0.0)
-        self.assertEqual(defaults["MC_AST_RFF_RP"], 1.0)
-        self.assertEqual(defaults["MC_AST_SBD_R"], 0.0)
-        self.assertEqual(defaults["MC_AST_REC_ERR"], 1.0)
+        self.assertEqual(pid["MC_RATE_CTRL_T"], 0)
+        self.assertAlmostEqual(pid["MC_ROLLRATE_P"], 0.15)
+        self.assertEqual(smc["MC_RATE_CTRL_T"], 2)
+        self.assertEqual(smc["MC_MSMC_CFG"], 1)
+        self.assertAlmostEqual(smc["MC_MSMC_TMAX_R"], 0.35)
+        self.assertEqual(ast["MC_RATE_CTRL_T"], 3)
+        self.assertEqual(ast["SDLOG_PROFILE"], 25)
+        self.assertEqual(ast["MC_AST_CFG"], 1)
+        self.assertEqual(ast["MC_AST_ABL"], 0)
+        self.assertAlmostEqual(ast["MC_AST_J_R"], 0.01)
+        self.assertAlmostEqual(ast["MC_AST_TRK_B"], 0.75)
+        self.assertAlmostEqual(ast["MC_AST_RFF_RP"], 0.5)
+        self.assertAlmostEqual(ast["MC_AST_REC_ERR"], 1.0)
+        self.assertEqual(
+            context["card"]["card_id"],
+            "uav985-mode3-allocator-aware-candidate-v1",
+        )
+
+    def test_explicit_launch_override_has_precedence(self):
+        overridden = GRID.effective_parameter_overrides(
+            3, {"MC_AST_K1_R": 6.0}
+        )
+
         self.assertEqual(overridden["MC_AST_K1_R"], 6.0)
+
+    def test_campaign_attempt_plan_preserves_replacement_linkage(self):
+        schedule = GRID.study.balanced_three_arm_schedule(6, 98500)
+        original = "session-block-001-attempt-001"
+        plan = [
+            {
+                "schedule_block_id": block["block_id"],
+                "attempt_id": (
+                    original if block["block_id"] == "block-001"
+                    else f"session-{block['block_id']}-attempt-001"
+                ),
+                "exclusion_reason": (
+                    "airspace interruption"
+                    if block["block_id"] == "block-001" else None
+                ),
+                "exclusion_evidence": (
+                    "observer-note-001"
+                    if block["block_id"] == "block-001" else None
+                ),
+            }
+            for block in schedule
+        ]
+        plan.append({
+            "schedule_block_id": "block-001",
+            "attempt_id": "session-block-001-attempt-002",
+            "replacement_for": original,
+        })
+
+        attempts = GRID.campaign_attempt_plan(
+            schedule, "session", plan
+        )
+
+        self.assertTrue(
+            GRID.validate_campaign_attempt_plan(
+                attempts, GRID.study.load_study_definition()
+            )
+        )
+        self.assertEqual(len(attempts), 7)
+        self.assertEqual(attempts[-1]["replacement_for"], original)
+        self.assertEqual(
+            attempts[0]["exclusion_evidence"], "observer-note-001"
+        )
+
+    def test_attempt_plan_rejects_unapproved_exclusion(self):
+        schedule = GRID.study.balanced_three_arm_schedule(6, 98500)
+        attempts = GRID.campaign_attempt_plan(
+            schedule, "session"
+        )
+        attempts[0]["exclusion_reason"] = "controller fault"
+        attempts[0]["exclusion_evidence"] = "ulog"
+
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            GRID.validate_campaign_attempt_plan(
+                attempts, GRID.study.load_study_definition()
+            )
+
+    def test_campaign_payload_is_self_hashed(self):
+        document = GRID.study.load_study_definition()
+        protocol = GRID.study.resolve_protocol(
+            GRID.DEFAULT_PROTOCOL_ID, document
+        )
+        schedule = GRID.study.balanced_three_arm_schedule(6, 98500)
+        args = Namespace(
+            evidence_class="development",
+            session_id="sitl-session-001",
+            block_count=6,
+            schedule_seed=98500,
+            sitl_target="gz_uav985",
+        )
+
+        with mock.patch.object(
+            GRID.study,
+            "study_source_bundle_sha256",
+            return_value="b" * 64,
+        ):
+            payload = GRID.campaign_input_payload(
+                args,
+                document,
+                protocol,
+                schedule,
+                [],
+                git={
+                    "git_sha": "a" * 40,
+                    "git_tree_clean": True,
+                    "git_status_short": [],
+                },
+                firmware={
+                    "path": "build/px4_sitl_default/bin/px4",
+                    "sha256": "c" * 64,
+                },
+            )
+
+        declared = payload.pop("campaign_input_sha256")
+        self.assertEqual(declared, GRID.study.object_sha256(payload))
+        self.assertEqual(
+            payload["firmware_context"]["firmware_artifact_sha256"],
+            "c" * 64,
+        )
+
+    def test_closed_ulog_copy_hashes_written_bytes_and_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.ulg"
+            destination = Path(directory) / "closed.ulg"
+            source.write_bytes(b"closed-ulog")
+
+            digest = GRID.copy_closed_ulog(source, destination)
+
+            self.assertEqual(destination.read_bytes(), b"closed-ulog")
+            self.assertEqual(digest, GRID.study.file_sha256(destination))
+            with self.assertRaises(FileExistsError):
+                GRID.copy_closed_ulog(source, destination)
 
     def test_counterbalanced_schedule(self):
         self.assertEqual(

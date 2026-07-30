@@ -1350,6 +1350,174 @@
       "astsmc_safety_status",
       "astsmc_status"
     ],
+    "required_fields": {
+      "actuator_motors": [
+        "timestamp",
+        "control[0]",
+        "control[1]",
+        "control[2]",
+        "control[3]"
+      ],
+      "control_allocator_status": [
+        "timestamp",
+        "torque_setpoint_achieved",
+        "thrust_setpoint_achieved",
+        "unallocated_torque[0]",
+        "unallocated_torque[1]",
+        "unallocated_torque[2]",
+        "unallocated_thrust[0]",
+        "unallocated_thrust[1]",
+        "unallocated_thrust[2]"
+      ],
+      "rate_ctrl_status": [
+        "timestamp",
+        "controller_type"
+      ],
+      "trajectory_setpoint": [
+        "timestamp",
+        "position[0]",
+        "position[1]",
+        "position[2]",
+        "yaw"
+      ],
+      "vehicle_angular_velocity": [
+        "timestamp",
+        "xyz[0]",
+        "xyz[1]",
+        "xyz[2]"
+      ],
+      "vehicle_attitude": [
+        "timestamp",
+        "q[0]",
+        "q[1]",
+        "q[2]",
+        "q[3]"
+      ],
+      "vehicle_land_detected": [
+        "timestamp",
+        "landed",
+        "maybe_landed"
+      ],
+      "vehicle_local_position": [
+        "timestamp",
+        "x",
+        "y",
+        "z"
+      ],
+      "vehicle_rates_setpoint": [
+        "timestamp",
+        "roll",
+        "pitch",
+        "yaw"
+      ],
+      "vehicle_status": [
+        "timestamp",
+        "nav_state",
+        "arming_state",
+        "failsafe"
+      ],
+      "vehicle_torque_setpoint": [
+        "timestamp",
+        "timestamp_sample",
+        "xyz[0]",
+        "xyz[1]",
+        "xyz[2]"
+      ]
+    },
+    "mode2_required_fields": {
+      "rate_ctrl_status": [
+        "model_valid",
+        "smc_surface[0]",
+        "smc_surface[1]",
+        "smc_surface[2]",
+        "smc_torque_raw[0]",
+        "smc_torque_raw[1]",
+        "smc_torque_raw[2]",
+        "smc_torque_limited[0]",
+        "smc_torque_limited[1]",
+        "smc_torque_limited[2]"
+      ]
+    },
+    "mode3_required_fields": {
+      "astsmc_allocator_status": [
+        "timestamp",
+        "timestamp_sample",
+        "allocator_timestamp_sample",
+        "allocation_residual_norm",
+        "event_count[0]",
+        "event_count[1]",
+        "event_count[2]",
+        "event_count[3]",
+        "event_count[4]",
+        "event_count[5]"
+      ],
+      "astsmc_safety_status": [
+        "timestamp",
+        "timestamp_sample",
+        "runtime_fault_latched",
+        "runtime_fault_reason",
+        "state_recovery_count[0]",
+        "state_recovery_count[1]",
+        "state_recovery_count[2]",
+        "ground_containment_active",
+        "ground_containment_count"
+      ],
+      "astsmc_status": [
+        "timestamp",
+        "timestamp_sample",
+        "allocator_timestamp_sample",
+        "configuration_valid",
+        "abl",
+        "dt_valid",
+        "raw_dt",
+        "accepted_dt",
+        "dt_min",
+        "dt_max",
+        "max_airborne_dt",
+        "valid_update_count",
+        "invalid_dt_hold_count",
+        "consecutive_invalid_dt_hold_count",
+        "reference_reset_count",
+        "total_bound_violation_count",
+        "internal_saturation[0]",
+        "internal_saturation[1]",
+        "internal_saturation[2]",
+        "nominal_saturation[0]",
+        "nominal_saturation[1]",
+        "nominal_saturation[2]",
+        "allocator_feedback_valid",
+        "allocator_feedback_stale",
+        "allocator_torque_setpoint_achieved",
+        "allocator_feedback_age_s",
+        "rate_setpoint_raw[0]",
+        "rate_setpoint_raw[1]",
+        "rate_setpoint_raw[2]",
+        "sliding_variable[0]",
+        "sliding_variable[1]",
+        "sliding_variable[2]",
+        "k1[0]",
+        "k1[1]",
+        "k1[2]",
+        "k2[0]",
+        "k2[1]",
+        "k2[2]",
+        "reaching_input_limited[0]",
+        "reaching_input_limited[1]",
+        "reaching_input_limited[2]",
+        "torque_limited[0]",
+        "torque_limited[1]",
+        "torque_limited[2]",
+        "allocated_torque[0]",
+        "allocated_torque[1]",
+        "allocated_torque[2]",
+        "allocation_residual[0]",
+        "allocation_residual[1]",
+        "allocation_residual[2]"
+      ],
+      "rate_ctrl_status": [
+        "astsmc_valid"
+      ]
+    },
     "required_topics": [
       "actuator_motors",
       "control_allocator_status",

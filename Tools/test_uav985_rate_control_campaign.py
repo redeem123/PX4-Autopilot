@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import copy
 import importlib.util
+import json
 import math
 import sys
 import tempfile
@@ -80,18 +81,24 @@ def matched_blocks(block_count=12, tracking_offsets=(-0.01, -0.008),
                     "tracking": pid_tracking,
                     "activity": pid_activity,
                     "flight_valid": gates_valid,
+                    "resource_valid": gates_valid,
+                    "all_valid": gates_valid,
                 },
                 "2": {
                     "period": periods[2],
                     "tracking": mode2_tracking,
                     "activity": mode2_activity,
                     "flight_valid": gates_valid,
+                    "resource_valid": gates_valid,
+                    "all_valid": gates_valid,
                 },
                 "3": {
                     "period": periods[3],
                     "tracking": mode3_tracking,
                     "activity": mode3_activity,
                     "flight_valid": gates_valid,
+                    "resource_valid": gates_valid,
+                    "all_valid": gates_valid,
                 },
             },
         })
@@ -111,6 +118,14 @@ class CampaignValidationTest(unittest.TestCase):
         self.assertEqual(len(validated["schedule"]), 6)
         self.assertEqual(len(validated["included_records"]), 18)
         self.assertEqual(len(validated["included_attempt_ids"]), 6)
+
+    def test_development_campaign_can_use_pilot_protocol_without_promotion(self):
+        payload = campaign_payload(evidence_class="development")
+        validated = RUNNER.validate_canonical_campaign(
+            payload, self.document
+        )
+
+        self.assertEqual(len(validated["included_records"]), 18)
 
     def test_missing_period_and_wrong_order_fail_closed(self):
         payload = campaign_payload()
@@ -183,6 +198,75 @@ class CampaignValidationTest(unittest.TestCase):
             RUNNER.validate_canonical_campaign(payload, self.document)
 
 
+class ConfirmatoryProvenanceTest(unittest.TestCase):
+    def make_record(self, revision="a" * 40, declared_hash="b" * 64):
+        return {
+            "attempt_id": "attempt-001",
+            "ulog_sha256": declared_hash,
+            "result": {
+                "firmware_metadata": {"ver_sw": revision},
+                "canonical_card": {
+                    "card_id": "card-0",
+                    "card_sha256": "c" * 64,
+                    "passed": True,
+                },
+                "logging_check": {"passed": True},
+                "ulog_sha256": "b" * 64,
+            },
+        }
+
+    def make_freeze(self):
+        return {
+            "git_sha": "a" * 40,
+            "firmware_reported_revision": "a" * 16,
+            "cards": {"card-0": "c" * 64},
+        }
+
+    def test_firmware_revision_normalization_accepts_logged_forms(self):
+        self.assertEqual(RUNNER.normalize_firmware_revision(b"A" * 40), "a" * 40)
+        self.assertEqual(RUNNER.normalize_firmware_revision("0xABCDEF1234"), "abcdef1234")
+        self.assertEqual(RUNNER.normalize_firmware_revision(0xABCDEF1234), "abcdef1234")
+        self.assertTrue(RUNNER.firmware_revision_matches("a" * 16, "a" * 40))
+        self.assertTrue(RUNNER.logged_git_revision_matches_freeze(
+            "a" * 40, self.make_freeze()
+        ))
+        self.assertFalse(RUNNER.firmware_revision_matches("bad revision", "a" * 40))
+
+    def test_exact_confirmatory_provenance_is_accepted(self):
+        RUNNER.validate_confirmatory_run_provenance(
+            [self.make_record()], self.make_freeze()
+        )
+        short = self.make_record(revision="a" * 16)
+        with self.assertRaisesRegex(ValueError, "firmware revision"):
+            RUNNER.validate_confirmatory_run_provenance([short], self.make_freeze())
+
+    def test_confirmatory_provenance_mismatches_fail_closed(self):
+        cases = [
+            (lambda record: record["result"]["firmware_metadata"].update(
+                {"ver_sw": "f" * 40}
+            ), "firmware revision"),
+            (lambda record: record["result"]["canonical_card"].update(
+                {"card_sha256": "d" * 64}
+            ), "card does not match"),
+            (lambda record: record["result"]["canonical_card"].update(
+                {"passed": False}
+            ), "exact typed card"),
+            (lambda record: record["result"]["logging_check"].update(
+                {"passed": False}
+            ), "logging contract"),
+            (lambda record: record.update({"ulog_sha256": None}), "closed-log hash"),
+        ]
+
+        for mutate, message in cases:
+            with self.subTest(message=message):
+                record = self.make_record()
+                mutate(record)
+                with self.assertRaisesRegex(ValueError, message):
+                    RUNNER.validate_confirmatory_run_provenance(
+                        [record], self.make_freeze()
+                    )
+
+
 class InferenceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -210,6 +294,16 @@ class InferenceTest(unittest.TestCase):
         self.assertTrue(result["tracking_gate_passed"])
         self.assertTrue(result["activity_gate_passed"])
         self.assertFalse(result["all_run_gates_valid"])
+        self.assertFalse(result["hierarchical_decision"])
+
+    def test_invalid_resource_gate_prevents_confirmatory_pass(self):
+        table = matched_blocks()
+        table[0]["controllers"]["3"]["resource_valid"] = False
+        result = RUNNER.primary_inference(table, self.profile)
+        self.assertTrue(result["tracking_gate_passed"])
+        self.assertTrue(result["activity_gate_passed"])
+        self.assertTrue(result["all_flight_gates_valid"])
+        self.assertFalse(result["all_resource_gates_valid"])
         self.assertFalse(result["hierarchical_decision"])
 
     def test_holm_step_down_is_deterministic(self):
@@ -246,6 +340,88 @@ class InferenceTest(unittest.TestCase):
 
 
 class ArtifactTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.document = STUDY.load_study_definition()
+
+    def synthetic_campaign(self, root):
+        payload = campaign_payload()
+        protocol = STUDY.resolve_protocol(payload["protocol_id"], self.document)
+        cards = {
+            int(STUDY.resolve_card(card_id, self.document)["controller_type"]):
+                STUDY.resolve_card(card_id, self.document, protocol["protocol_id"])
+            for card_id in protocol["card_ids"]
+        }
+        records = []
+
+        for index, source in enumerate(payload["records"]):
+            path = root / source["path"]
+            path.write_bytes(f"ulog-{index}".encode("ascii"))
+            card = cards[int(source["controller_type"])]
+            controller = int(source["controller_type"])
+            tracking = {0: 0.10, 2: 0.095, 3: 0.09}[controller]
+            activity = {0: 0.012, 2: 0.011, 3: 0.009}[controller]
+            result = {
+                "controller_type": controller,
+                "canonical_card": {
+                    "card_id": card["card_id"],
+                    "card_sha256": card["card_sha256"],
+                    "passed": True,
+                },
+                "logging_check": {"passed": True},
+                "firmware_metadata": {"ver_sw": "a" * 40},
+                "frozen_square_window": {
+                    "start_s": 8.0,
+                    "end_s": 28.8,
+                    "rate_samples": 100,
+                    "torque_samples": 100,
+                },
+                "primary_endpoints": {
+                    RUNNER.PRIMARY_TRACKING_ENDPOINT: tracking,
+                    RUNNER.PRIMARY_ACTIVITY_ENDPOINT: activity,
+                },
+                "metrics": {"synthetic.metric": float(index)},
+                "ulog_sha256": STUDY.file_sha256(path),
+            }
+            RUNNER.refresh_analysis_result_sha256(result)
+            records.append({
+                **source,
+                "path": path,
+                "ulog_sha256": result["ulog_sha256"],
+                "result": result,
+                "airborne": {"segments": []},
+                "gates": {
+                    "flight_valid": True,
+                    "resource_valid": False,
+                    "all_valid": False,
+                    "results": [],
+                },
+                "provenance": {
+                    "controller_type_matches": True,
+                    "canonical_card_matches": True,
+                    "logging_profile_matches": True,
+                    "declared_ulog_hash_matches": True,
+                },
+                "run_valid": False,
+            })
+
+        validated = RUNNER.validate_canonical_campaign(payload, self.document)
+        included_attempts = set(validated["included_attempt_ids"])
+        included = [record for record in records if record["attempt_id"] in included_attempts]
+        block_table = RUNNER.paired_block_table(included, validated["schedule"])
+        profile = STUDY.resolve_statistics_profile(
+            protocol["statistics_profile_id"], self.document
+        )
+        return payload, {
+            "validated": validated,
+            "records": records,
+            "included_records": included,
+            "block_table": block_table,
+            "primary_inference": None,
+            "sensitivities": RUNNER.sensitivity_analyses(block_table, profile),
+            "pilot_sizing": RUNNER.pilot_sample_size(block_table, profile),
+        }
+
     def test_artifact_hash_excludes_only_self_hash(self):
         artifact = {
             "schema_id": RUNNER.CAMPAIGN_ARTIFACT_SCHEMA_ID,
@@ -256,6 +432,27 @@ class ArtifactTest(unittest.TestCase):
         first = RUNNER.artifact_sha256(artifact)
         artifact["artifact_sha256"] = first
         self.assertEqual(RUNNER.artifact_sha256(artifact), first)
+
+    def test_synthetic_campaign_artifact_replay_is_byte_stable(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            root = Path(directory)
+            payload, campaign = self.synthetic_campaign(root)
+            first = RUNNER.canonical_campaign_artifact(
+                payload, campaign, document=self.document, root=ROOT
+            )
+            second = RUNNER.canonical_campaign_artifact(
+                payload, campaign, document=self.document, root=ROOT
+            )
+            first_path = root / "first.json"
+            second_path = root / "second.json"
+            RUNNER.write_campaign_artifact(first_path, first)
+            RUNNER.write_campaign_artifact(second_path, second)
+            self.assertEqual(first["artifact_sha256"], second["artifact_sha256"])
+            self.assertEqual(first_path.read_bytes(), second_path.read_bytes())
+            decoded = json.loads(first_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                RUNNER.artifact_sha256(decoded), decoded["artifact_sha256"]
+            )
 
     def test_atomic_writer_refuses_overwrite(self):
         artifact = {

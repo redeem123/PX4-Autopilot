@@ -419,11 +419,16 @@ def validate_canonical_campaign(payload, document=None, freeze=None):
     )
 
     if requested_class != protocol["evidence_class"]:
-        if not (
+        development_downgrade = (
+            requested_class == "development"
+            and protocol["evidence_class"] == "pilot"
+        )
+        confirmatory_freeze = (
             requested_class == "confirmatory"
             and protocol["evidence_class"] == "pilot"
             and freeze is not None
-        ):
+        )
+        if not (development_downgrade or confirmatory_freeze):
             raise ValueError("campaign evidence class does not match the protocol")
 
     if requested_class in ("pilot", "confirmatory") and int(payload["block_count"]) < 6:
@@ -1572,15 +1577,25 @@ def firmware_revision_matches(reported, frozen):
     )
 
 
+def logged_git_revision_matches_freeze(reported, freeze):
+    reported = normalize_firmware_revision(reported)
+    git_sha = normalize_firmware_revision(freeze.get("git_sha"))
+    frozen = normalize_firmware_revision(freeze.get("firmware_reported_revision"))
+    if reported is None or git_sha is None:
+        return False
+    if reported == git_sha:
+        return True
+    return frozen is not None and len(frozen) == 40 \
+        and firmware_revision_matches(reported, frozen)
+
+
 def validate_confirmatory_run_provenance(records, freeze):
     for record in records:
         result = record["result"]
         firmware = result["firmware_metadata"]
         reported_revision = firmware.get("ver_sw") or firmware.get("build_git_version")
 
-        if not firmware_revision_matches(
-            reported_revision, freeze["firmware_reported_revision"]
-        ):
+        if not logged_git_revision_matches_freeze(reported_revision, freeze):
             raise ValueError(
                 f"confirmatory run {record['attempt_id']} firmware revision does not match freeze"
             )
@@ -1926,6 +1941,7 @@ def canonical_campaign_artifact(payload, campaign, document=None, freeze=None,
             None if freeze is None else {
                 "freeze_id": freeze["freeze_id"],
                 "freeze_sha256": study.object_sha256(freeze),
+                "resource_qualification": freeze["resource_qualification"],
             }
         ),
         "schedule": campaign["validated"]["schedule"],
@@ -1996,6 +2012,7 @@ def run_canonical_cli(args, config):
     args.protocol = payload["protocol_id"]
     document = study.load_study_definition(args.study_definition)
     freeze = None
+    runtime = None
 
     if args.freeze is not None:
         freeze = json.loads(Path(args.freeze).read_text(encoding="utf-8"))
@@ -2006,16 +2023,16 @@ def run_canonical_cli(args, config):
         if args.artifact is None:
             raise ValueError("confirmatory analysis requires an immutable artifact path")
         root = Path(__file__).resolve().parents[1]
+        protocol = study.resolve_protocol(payload["protocol_id"], document)
         runtime = {
             "git_sha": git_state(root)["head"],
-            "target": freeze["target"],
-            "toolchain": freeze["toolchain"],
-            "build_config": freeze["build_config"],
-            "firmware_artifact_sha256": freeze["firmware_artifact_sha256"],
-            "firmware_reported_revision": freeze["firmware_reported_revision"],
-            "full_parameter_sha256": freeze["full_parameter_sha256"],
             "source_bundle_sha256": study.study_source_bundle_sha256(document, root),
-            "cards": freeze["cards"],
+            "cards": {
+                card_id: study.resolve_card(
+                    card_id, document, protocol["protocol_id"]
+                )["card_sha256"]
+                for card_id in protocol["card_ids"]
+            },
             "study_definition_sha256": study.object_sha256(document),
             "ulog_schema_sha256": study.ulog_schema_sha256(document, root),
             "analysis_environment": study.analysis_environment(include_scipy=True),
@@ -2029,6 +2046,7 @@ def run_canonical_cli(args, config):
         input_root=input_path.parent,
         document=document,
         freeze=freeze,
+        runtime_context=runtime,
     )
     artifact = canonical_campaign_artifact(
         payload, campaign, document=document, freeze=freeze

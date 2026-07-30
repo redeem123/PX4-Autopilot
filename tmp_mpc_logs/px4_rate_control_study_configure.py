@@ -311,6 +311,12 @@ class MavlinkParameterClient:
             index = int(message.param_index)
             name = parameter_name(message)
             entry = message_parameter_entry(message)
+            if index == 0xFFFF:
+                # PARAM_REQUEST_READ responses use UINT16_MAX to mean that the
+                # parameter is not part of the active list transfer. A delayed
+                # named read can legitimately arrive after PARAM_REQUEST_LIST;
+                # ignore it rather than treating it as a corrupt list index.
+                continue
             if expected_count is None:
                 expected_count = count
             if count != expected_count:
@@ -540,12 +546,15 @@ def run_installation(args, connection_factory=default_connection_factory, entryp
         journal.checkpoint()
 
         full_before = client.download_all_parameters()
+        receipt["snapshots"]["full_before"] = full_before
+        receipt["full_parameter_before_sha256"] = full_before["sha256"]
+        receipt["installation_integrity"]["full_parameter_downloads_complete"] = True
+        journal.checkpoint()
+
         expected = target["expected_parameters"]
         before_parameters = full_before["parameters"]
         _verify_expected_types(before_parameters, expected)
-        receipt["snapshots"]["full_before"] = full_before
         receipt["snapshots"]["target_before"] = snapshot_record(target_subset(before_parameters, expected))
-        receipt["full_parameter_before_sha256"] = full_before["sha256"]
         receipt["installation_integrity"]["exact_types_passed"] = True
         journal.checkpoint()
 

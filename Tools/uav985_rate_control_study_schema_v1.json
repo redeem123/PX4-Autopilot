@@ -80,6 +80,9 @@
         "required_topics",
         "mode2_required_topics",
         "mode3_required_topics",
+        "required_fields",
+        "mode2_required_fields",
+        "mode3_required_fields",
         "message_definition_paths"
       ],
       "properties": {
@@ -87,6 +90,9 @@
         "required_topics": {"$ref": "#/$defs/stringArray"},
         "mode2_required_topics": {"$ref": "#/$defs/stringArray"},
         "mode3_required_topics": {"$ref": "#/$defs/stringArray"},
+        "required_fields": {"$ref": "#/$defs/topicFieldMap"},
+        "mode2_required_fields": {"$ref": "#/$defs/topicFieldMap"},
+        "mode3_required_fields": {"$ref": "#/$defs/topicFieldMap"},
         "message_definition_paths": {"$ref": "#/$defs/stringArray"}
       }
     },
@@ -149,6 +155,11 @@
       "type": "array",
       "items": {"type": "string", "minLength": 1},
       "uniqueItems": true
+    },
+    "topicFieldMap": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"$ref": "#/$defs/stringArray"}
     },
     "parameterMap": {
       "type": "object",
