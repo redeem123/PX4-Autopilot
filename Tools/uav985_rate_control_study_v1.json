@@ -1,0 +1,1691 @@
+{
+  "ablations": [
+    {
+      "bit": 1,
+      "name": "bypass_realizable_reference",
+      "safety_ablatable": false,
+      "scope": "mechanism_ablation"
+    },
+    {
+      "bit": 2,
+      "name": "disable_quiet_k1_scheduling",
+      "safety_ablatable": false,
+      "scope": "mechanism_ablation"
+    },
+    {
+      "bit": 4,
+      "name": "disable_trim_learning",
+      "safety_ablatable": false,
+      "scope": "mechanism_ablation"
+    },
+    {
+      "bit": 8,
+      "name": "disable_quiet_anchoring",
+      "safety_ablatable": false,
+      "scope": "mechanism_ablation"
+    },
+    {
+      "bit": 16,
+      "name": "disable_selective_release",
+      "safety_ablatable": false,
+      "scope": "mechanism_ablation"
+    },
+    {
+      "bit": 32,
+      "name": "disable_allocator_conditioning",
+      "safety_ablatable": false,
+      "scope": "mechanism_ablation"
+    },
+    {
+      "bit": 64,
+      "name": "enable_common_yaw_torque_lpf",
+      "safety_ablatable": false,
+      "scope": "matched_policy"
+    }
+  ],
+  "cards": [
+    {
+      "bench_only": false,
+      "card_id": "uav985-pid-native-candidate-v1",
+      "controller_type": 0,
+      "derived": {
+        "integrator_ceiling_normalized_torque": {
+          "P": 0.3,
+          "R": 0.3,
+          "Y": 0.3
+        },
+        "parallel_gains": {
+          "pitch": {
+            "D": 0.003,
+            "I": 0.2,
+            "P": 0.15
+          },
+          "roll": {
+            "D": 0.003,
+            "I": 0.2,
+            "P": 0.15
+          },
+          "yaw": {
+            "D": 0.0,
+            "I": 0.1,
+            "P": 0.2
+          }
+        }
+      },
+      "freeze_eligible": false,
+      "parameters": {
+        "MC_PITCHRATE_D": 0.003,
+        "MC_PITCHRATE_FF": 0.0,
+        "MC_PITCHRATE_I": 0.2,
+        "MC_PITCHRATE_K": 1.0,
+        "MC_PITCHRATE_MAX": 220.0,
+        "MC_PITCHRATE_P": 0.15,
+        "MC_PR_INT_LIM": 0.3,
+        "MC_RATE_CTRL_T": 0,
+        "MC_ROLLRATE_D": 0.003,
+        "MC_ROLLRATE_FF": 0.0,
+        "MC_ROLLRATE_I": 0.2,
+        "MC_ROLLRATE_K": 1.0,
+        "MC_ROLLRATE_MAX": 220.0,
+        "MC_ROLLRATE_P": 0.15,
+        "MC_RR_INT_LIM": 0.3,
+        "MC_YAWRATE_D": 0.0,
+        "MC_YAWRATE_FF": 0.0,
+        "MC_YAWRATE_I": 0.1,
+        "MC_YAWRATE_K": 1.0,
+        "MC_YAWRATE_MAX": 30.0,
+        "MC_YAWRATE_P": 0.2,
+        "MC_YR_INT_LIM": 0.3
+      },
+      "protocol_class": "primary_native",
+      "source_evidence": [
+        "tmp_mpc_logs/pixhawk_pid_post_yaw_full_reserve_20260724.json"
+      ],
+      "status": "candidate"
+    },
+    {
+      "bench_only": false,
+      "card_id": "uav985-mode2-authority-candidate-v1",
+      "controller_type": 2,
+      "derived": {
+        "authority_audit_id": "mode2-authority-v1",
+        "axes": {
+          "P": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.06981132075471698,
+            "conservative_bias_ceiling": 0.2875702830188679,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.013962264150943397,
+            "linear_integral_ceiling": 0.2792452830188679,
+            "model_scale_j_over_eff": 0.0069811320754716985,
+            "reserve_above_conservative_bias_ceiling": 0.06242971698113209,
+            "reserve_above_linear_integral_ceiling": 0.07075471698113206,
+            "reserve_above_saturated_switching_authority": 0.34167499999999995,
+            "saturated_switching_authority": 0.008324999999999999,
+            "switching_in_layer_gain_eta_over_bnd": 2.385,
+            "switching_in_layer_normalized_torque_slope": 0.016649999999999998,
+            "tmax": 0.35,
+            "total_local_normalized_torque_slope": 0.10042358490566038
+          },
+          "R": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.04821428571428571,
+            "conservative_bias_ceiling": 0.19893214285714284,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.009642857142857142,
+            "linear_integral_ceiling": 0.19285714285714284,
+            "model_scale_j_over_eff": 0.004821428571428571,
+            "reserve_above_conservative_bias_ceiling": 0.15106785714285714,
+            "reserve_above_linear_integral_ceiling": 0.15714285714285714,
+            "reserve_above_saturated_switching_authority": 0.343925,
+            "saturated_switching_authority": 0.006075,
+            "switching_in_layer_gain_eta_over_bnd": 2.52,
+            "switching_in_layer_normalized_torque_slope": 0.01215,
+            "tmax": 0.35,
+            "total_local_normalized_torque_slope": 0.07000714285714285
+          },
+          "Y": {
+            "c_gain": 4.0,
+            "c_normalized_torque_slope": 0.097,
+            "conservative_bias_ceiling": 0.317539212125,
+            "ks_gain": 4.0,
+            "ks_normalized_torque_slope": 0.097,
+            "linear_integral_ceiling": 0.3104,
+            "model_scale_j_over_eff": 0.02425,
+            "reserve_above_conservative_bias_ceiling": -0.06753921212500003,
+            "reserve_above_linear_integral_ceiling": -0.06040000000000001,
+            "reserve_above_saturated_switching_authority": 0.242860787875,
+            "saturated_switching_authority": 0.007139212125000001,
+            "switching_in_layer_gain_eta_over_bnd": 0.9813350000000001,
+            "switching_in_layer_normalized_torque_slope": 0.023797373750000003,
+            "tmax": 0.25,
+            "total_local_normalized_torque_slope": 0.21779737375
+          }
+        }
+      },
+      "freeze_eligible": false,
+      "parameters": {
+        "MC_MSMC_A1_P": 4.0,
+        "MC_MSMC_A1_R": 4.0,
+        "MC_MSMC_A1_Y": 0.5,
+        "MC_MSMC_BND_P": 0.5,
+        "MC_MSMC_BND_R": 0.5,
+        "MC_MSMC_BND_Y": 0.3,
+        "MC_MSMC_CFG": 1,
+        "MC_MSMC_C_P": 10.0,
+        "MC_MSMC_C_R": 10.0,
+        "MC_MSMC_C_Y": 4.0,
+        "MC_MSMC_EFF_P": 0.53,
+        "MC_MSMC_EFF_R": 0.56,
+        "MC_MSMC_EFF_Y": 0.8,
+        "MC_MSMC_ETA_P": 1.1925,
+        "MC_MSMC_ETA_R": 1.26,
+        "MC_MSMC_ETA_Y": 0.2944005,
+        "MC_MSMC_ILIM_P": 2.0,
+        "MC_MSMC_ILIM_R": 2.0,
+        "MC_MSMC_ILIM_Y": 0.8,
+        "MC_MSMC_JR": 0.0,
+        "MC_MSMC_J_P": 0.0037,
+        "MC_MSMC_J_R": 0.0027,
+        "MC_MSMC_J_Y": 0.0194,
+        "MC_MSMC_KS_P": 2.0,
+        "MC_MSMC_KS_R": 2.0,
+        "MC_MSMC_KS_Y": 4.0,
+        "MC_MSMC_ROTOR_D": 0,
+        "MC_MSMC_ROTOR_K": 0.0,
+        "MC_MSMC_RSPD_L": 0.0,
+        "MC_MSMC_TMAX_P": 0.35,
+        "MC_MSMC_TMAX_R": 0.35,
+        "MC_MSMC_TMAX_Y": 0.25,
+        "MC_RATE_CTRL_T": 2,
+        "MC_SMC_LPF": 40.0,
+        "MC_SMC_SLEW": 15.0,
+        "MC_SMC_WD_ERR": 1.0,
+        "MC_SMC_WD_TOUT": 1.0
+      },
+      "protocol_class": "primary_native",
+      "source_evidence": [
+        "tmp_mpc_logs/board_912.ulg",
+        "tmp_mpc_logs/board_917.ulg",
+        "memory:smc-authority-reference"
+      ],
+      "status": "candidate"
+    },
+    {
+      "bench_only": false,
+      "card_id": "uav985-mode3-allocator-aware-candidate-v1",
+      "controller_type": 3,
+      "derived": {
+        "ablation_mask": 0,
+        "normalized_torque_envelope": {
+          "P": 0.2,
+          "R": 0.2,
+          "Y": 0.15
+        },
+        "residual_torque_reserve": {
+          "P": 0.1,
+          "R": 0.1,
+          "Y": 0.1
+        }
+      },
+      "freeze_eligible": false,
+      "parameters": {
+        "MC_AST_ABL": 0,
+        "MC_AST_CFG": 1,
+        "MC_AST_DT_MAX": 0.005,
+        "MC_AST_DT_MIN": 0.0005,
+        "MC_AST_DU_P": 1.0,
+        "MC_AST_DU_R": 1.0,
+        "MC_AST_DU_Y": 0.0,
+        "MC_AST_EFF_P": 0.53,
+        "MC_AST_EFF_R": 0.56,
+        "MC_AST_EFF_Y": 0.8,
+        "MC_AST_GYRO": 1.0,
+        "MC_AST_J_P": 0.01,
+        "MC_AST_J_R": 0.01,
+        "MC_AST_J_Y": 0.050951,
+        "MC_AST_K1_P": 4.5,
+        "MC_AST_K1_R": 4.5,
+        "MC_AST_K1_Y": 1.5,
+        "MC_AST_K2_P": 1.0,
+        "MC_AST_K2_R": 1.0,
+        "MC_AST_K2_Y": 1.5,
+        "MC_AST_QK1_ERR": 0.5,
+        "MC_AST_RACC_P": 10.0,
+        "MC_AST_RACC_R": 10.0,
+        "MC_AST_RACC_Y": 5.0,
+        "MC_AST_REC_ERR": 1.0,
+        "MC_AST_REL_ERR": 0.2,
+        "MC_AST_REL_RATE": 20.0,
+        "MC_AST_RFF": 1.0,
+        "MC_AST_RFF_RP": 0.5,
+        "MC_AST_RJERK_P": 25.0,
+        "MC_AST_RJERK_R": 25.0,
+        "MC_AST_RJERK_Y": 40.0,
+        "MC_AST_RP_AIR": 1,
+        "MC_AST_RP_EXT": 0.1,
+        "MC_AST_RP_K1_B": 1.5,
+        "MC_AST_SBD_P": 0.0,
+        "MC_AST_SBD_R": 0.0,
+        "MC_AST_SBD_Y": 0.0,
+        "MC_AST_SLEW_P": 0.0,
+        "MC_AST_SLEW_R": 0.0,
+        "MC_AST_SLEW_Y": 0.0,
+        "MC_AST_TAU_P": 0.0,
+        "MC_AST_TAU_R": 0.0,
+        "MC_AST_TAU_Y": 0.0,
+        "MC_AST_TMAX_P": 0.2,
+        "MC_AST_TMAX_R": 0.2,
+        "MC_AST_TMAX_Y": 0.15,
+        "MC_AST_TRES_P": 0.1,
+        "MC_AST_TRES_R": 0.1,
+        "MC_AST_TRES_Y": 0.1,
+        "MC_AST_TRIM_ACC": 1.0,
+        "MC_AST_TRIM_CMD": 0.15,
+        "MC_AST_TRIM_DWL": 0.5,
+        "MC_AST_TRIM_ERR": 0.2,
+        "MC_AST_TRIM_TC": 20.0,
+        "MC_AST_TRK_B": 0.75,
+        "MC_AST_YAW_EXT": 0.0,
+        "MC_RATE_CTRL_T": 3
+      },
+      "protocol_class": "primary_native",
+      "source_evidence": [
+        "tmp_mpc_logs/px4_round1_configure.py"
+      ],
+      "status": "candidate"
+    },
+    {
+      "bench_only": false,
+      "card_id": "uav985-mode2-paper-candidate-v1",
+      "controller_type": 2,
+      "derived": {
+        "authority_audit_id": "mode2-authority-v1",
+        "axes": {
+          "P": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.06981132075471698,
+            "conservative_bias_ceiling": 0.2875702830188679,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.013962264150943397,
+            "linear_integral_ceiling": 0.2792452830188679,
+            "model_scale_j_over_eff": 0.0069811320754716985,
+            "reserve_above_conservative_bias_ceiling": 0.06242971698113209,
+            "reserve_above_linear_integral_ceiling": 0.07075471698113206,
+            "reserve_above_saturated_switching_authority": 0.34167499999999995,
+            "saturated_switching_authority": 0.008324999999999999,
+            "switching_in_layer_gain_eta_over_bnd": 2.385,
+            "switching_in_layer_normalized_torque_slope": 0.016649999999999998,
+            "tmax": 0.35,
+            "total_local_normalized_torque_slope": 0.10042358490566038
+          },
+          "R": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.04821428571428571,
+            "conservative_bias_ceiling": 0.19893214285714284,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.009642857142857142,
+            "linear_integral_ceiling": 0.19285714285714284,
+            "model_scale_j_over_eff": 0.004821428571428571,
+            "reserve_above_conservative_bias_ceiling": 0.15106785714285714,
+            "reserve_above_linear_integral_ceiling": 0.15714285714285714,
+            "reserve_above_saturated_switching_authority": 0.343925,
+            "saturated_switching_authority": 0.006075,
+            "switching_in_layer_gain_eta_over_bnd": 2.52,
+            "switching_in_layer_normalized_torque_slope": 0.01215,
+            "tmax": 0.35,
+            "total_local_normalized_torque_slope": 0.07000714285714285
+          },
+          "Y": {
+            "c_gain": 4.0,
+            "c_normalized_torque_slope": 0.097,
+            "conservative_bias_ceiling": 0.317539212125,
+            "ks_gain": 4.0,
+            "ks_normalized_torque_slope": 0.097,
+            "linear_integral_ceiling": 0.3104,
+            "model_scale_j_over_eff": 0.02425,
+            "reserve_above_conservative_bias_ceiling": -0.06753921212500003,
+            "reserve_above_linear_integral_ceiling": -0.06040000000000001,
+            "reserve_above_saturated_switching_authority": 0.242860787875,
+            "saturated_switching_authority": 0.007139212125000001,
+            "switching_in_layer_gain_eta_over_bnd": 0.9813350000000001,
+            "switching_in_layer_normalized_torque_slope": 0.023797373750000003,
+            "tmax": 0.25,
+            "total_local_normalized_torque_slope": 0.21779737375
+          }
+        }
+      },
+      "freeze_eligible": false,
+      "parameters": {
+        "MC_MSMC_A1_P": 4.0,
+        "MC_MSMC_A1_R": 4.0,
+        "MC_MSMC_A1_Y": 0.5,
+        "MC_MSMC_BND_P": 0.5,
+        "MC_MSMC_BND_R": 0.5,
+        "MC_MSMC_BND_Y": 0.3,
+        "MC_MSMC_CFG": 1,
+        "MC_MSMC_C_P": 10.0,
+        "MC_MSMC_C_R": 10.0,
+        "MC_MSMC_C_Y": 4.0,
+        "MC_MSMC_EFF_P": 0.53,
+        "MC_MSMC_EFF_R": 0.56,
+        "MC_MSMC_EFF_Y": 0.8,
+        "MC_MSMC_ETA_P": 1.1925,
+        "MC_MSMC_ETA_R": 1.26,
+        "MC_MSMC_ETA_Y": 0.2944005,
+        "MC_MSMC_ILIM_P": 2.0,
+        "MC_MSMC_ILIM_R": 2.0,
+        "MC_MSMC_ILIM_Y": 0.8,
+        "MC_MSMC_JR": 1.5e-05,
+        "MC_MSMC_J_P": 0.0037,
+        "MC_MSMC_J_R": 0.0027,
+        "MC_MSMC_J_Y": 0.0194,
+        "MC_MSMC_KS_P": 2.0,
+        "MC_MSMC_KS_R": 2.0,
+        "MC_MSMC_KS_Y": 4.0,
+        "MC_MSMC_ROTOR_D": 12,
+        "MC_MSMC_ROTOR_K": 1000.0,
+        "MC_MSMC_RSPD_L": 0.0,
+        "MC_MSMC_TMAX_P": 0.35,
+        "MC_MSMC_TMAX_R": 0.35,
+        "MC_MSMC_TMAX_Y": 0.25,
+        "MC_RATE_CTRL_T": 2,
+        "MC_SMC_LPF": 40.0,
+        "MC_SMC_SLEW": 15.0,
+        "MC_SMC_WD_ERR": 1.0,
+        "MC_SMC_WD_TOUT": 1.0
+      },
+      "protocol_class": "bench_replication",
+      "source_evidence": [
+        "tmp_mpc_logs/px4_mode2_configure.py",
+        "a509.pdf"
+      ],
+      "status": "candidate"
+    },
+    {
+      "bench_only": false,
+      "card_id": "uav985-mode2-paper-hover-candidate-v1",
+      "controller_type": 2,
+      "derived": {
+        "authority_audit_id": "mode2-authority-v1",
+        "axes": {
+          "P": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.06981132075471698,
+            "conservative_bias_ceiling": 0.008324999999999999,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.013962264150943397,
+            "linear_integral_ceiling": 0.0,
+            "model_scale_j_over_eff": 0.0069811320754716985,
+            "reserve_above_conservative_bias_ceiling": 0.34167499999999995,
+            "reserve_above_linear_integral_ceiling": 0.35,
+            "reserve_above_saturated_switching_authority": 0.34167499999999995,
+            "saturated_switching_authority": 0.008324999999999999,
+            "switching_in_layer_gain_eta_over_bnd": 7.949999999999999,
+            "switching_in_layer_normalized_torque_slope": 0.0555,
+            "tmax": 0.35,
+            "total_local_normalized_torque_slope": 0.13927358490566039
+          },
+          "R": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.04821428571428571,
+            "conservative_bias_ceiling": 0.006075,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.009642857142857142,
+            "linear_integral_ceiling": 0.0,
+            "model_scale_j_over_eff": 0.004821428571428571,
+            "reserve_above_conservative_bias_ceiling": 0.343925,
+            "reserve_above_linear_integral_ceiling": 0.35,
+            "reserve_above_saturated_switching_authority": 0.343925,
+            "saturated_switching_authority": 0.006075,
+            "switching_in_layer_gain_eta_over_bnd": 8.4,
+            "switching_in_layer_normalized_torque_slope": 0.0405,
+            "tmax": 0.35,
+            "total_local_normalized_torque_slope": 0.09835714285714284
+          },
+          "Y": {
+            "c_gain": 4.0,
+            "c_normalized_torque_slope": 0.097,
+            "conservative_bias_ceiling": 0.007139212125000001,
+            "ks_gain": 4.0,
+            "ks_normalized_torque_slope": 0.097,
+            "linear_integral_ceiling": 0.0,
+            "model_scale_j_over_eff": 0.02425,
+            "reserve_above_conservative_bias_ceiling": 0.242860787875,
+            "reserve_above_linear_integral_ceiling": 0.25,
+            "reserve_above_saturated_switching_authority": 0.242860787875,
+            "saturated_switching_authority": 0.007139212125000001,
+            "switching_in_layer_gain_eta_over_bnd": 3.271116666666667,
+            "switching_in_layer_normalized_torque_slope": 0.07932457916666667,
+            "tmax": 0.25,
+            "total_local_normalized_torque_slope": 0.2733245791666667
+          }
+        }
+      },
+      "freeze_eligible": false,
+      "parameters": {
+        "MC_MSMC_A1_P": 4.0,
+        "MC_MSMC_A1_R": 4.0,
+        "MC_MSMC_A1_Y": 0.5,
+        "MC_MSMC_BND_P": 0.15,
+        "MC_MSMC_BND_R": 0.15,
+        "MC_MSMC_BND_Y": 0.09,
+        "MC_MSMC_CFG": 1,
+        "MC_MSMC_C_P": 10.0,
+        "MC_MSMC_C_R": 10.0,
+        "MC_MSMC_C_Y": 4.0,
+        "MC_MSMC_EFF_P": 0.53,
+        "MC_MSMC_EFF_R": 0.56,
+        "MC_MSMC_EFF_Y": 0.8,
+        "MC_MSMC_ETA_P": 1.1925,
+        "MC_MSMC_ETA_R": 1.26,
+        "MC_MSMC_ETA_Y": 0.2944005,
+        "MC_MSMC_ILIM_P": 0.0,
+        "MC_MSMC_ILIM_R": 0.0,
+        "MC_MSMC_ILIM_Y": 0.0,
+        "MC_MSMC_JR": 1.5e-05,
+        "MC_MSMC_J_P": 0.0037,
+        "MC_MSMC_J_R": 0.0027,
+        "MC_MSMC_J_Y": 0.0194,
+        "MC_MSMC_KS_P": 2.0,
+        "MC_MSMC_KS_R": 2.0,
+        "MC_MSMC_KS_Y": 4.0,
+        "MC_MSMC_ROTOR_D": 12,
+        "MC_MSMC_ROTOR_K": 1000.0,
+        "MC_MSMC_RSPD_L": 0.0,
+        "MC_MSMC_TMAX_P": 0.35,
+        "MC_MSMC_TMAX_R": 0.35,
+        "MC_MSMC_TMAX_Y": 0.25,
+        "MC_RATE_CTRL_T": 2,
+        "MC_SMC_LPF": 40.0,
+        "MC_SMC_SLEW": 15.0,
+        "MC_SMC_WD_ERR": 1.0,
+        "MC_SMC_WD_TOUT": 1.0
+      },
+      "protocol_class": "bench_replication",
+      "source_evidence": [
+        "tmp_mpc_logs/px4_mode2_configure.py",
+        "a509.pdf"
+      ],
+      "status": "candidate"
+    },
+    {
+      "bench_only": true,
+      "card_id": "uav985-mode2-paper-strict-bench-v1",
+      "controller_type": 2,
+      "derived": {
+        "authority_audit_id": "mode2-authority-v1",
+        "axes": {
+          "P": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.06981132075471698,
+            "conservative_bias_ceiling": 0.008324999999999999,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.013962264150943397,
+            "linear_integral_ceiling": 0.0,
+            "model_scale_j_over_eff": 0.0069811320754716985,
+            "reserve_above_conservative_bias_ceiling": 0.991675,
+            "reserve_above_linear_integral_ceiling": 1.0,
+            "reserve_above_saturated_switching_authority": 0.991675,
+            "saturated_switching_authority": 0.008324999999999999,
+            "switching_in_layer_gain_eta_over_bnd": 119.24999999999999,
+            "switching_in_layer_normalized_torque_slope": 0.8324999999999999,
+            "tmax": 1.0,
+            "total_local_normalized_torque_slope": 0.9162735849056605
+          },
+          "R": {
+            "c_gain": 10.0,
+            "c_normalized_torque_slope": 0.04821428571428571,
+            "conservative_bias_ceiling": 0.006075,
+            "ks_gain": 2.0,
+            "ks_normalized_torque_slope": 0.009642857142857142,
+            "linear_integral_ceiling": 0.0,
+            "model_scale_j_over_eff": 0.004821428571428571,
+            "reserve_above_conservative_bias_ceiling": 0.993925,
+            "reserve_above_linear_integral_ceiling": 1.0,
+            "reserve_above_saturated_switching_authority": 0.993925,
+            "saturated_switching_authority": 0.006075,
+            "switching_in_layer_gain_eta_over_bnd": 126.0,
+            "switching_in_layer_normalized_torque_slope": 0.6074999999999999,
+            "tmax": 1.0,
+            "total_local_normalized_torque_slope": 0.6653571428571429
+          },
+          "Y": {
+            "c_gain": 4.0,
+            "c_normalized_torque_slope": 0.097,
+            "conservative_bias_ceiling": 0.007139212125000001,
+            "ks_gain": 4.0,
+            "ks_normalized_torque_slope": 0.097,
+            "linear_integral_ceiling": 0.0,
+            "model_scale_j_over_eff": 0.02425,
+            "reserve_above_conservative_bias_ceiling": 0.992860787875,
+            "reserve_above_linear_integral_ceiling": 1.0,
+            "reserve_above_saturated_switching_authority": 0.992860787875,
+            "saturated_switching_authority": 0.007139212125000001,
+            "switching_in_layer_gain_eta_over_bnd": 29.44005,
+            "switching_in_layer_normalized_torque_slope": 0.7139212125,
+            "tmax": 1.0,
+            "total_local_normalized_torque_slope": 0.9079212125
+          }
+        }
+      },
+      "freeze_eligible": false,
+      "parameters": {
+        "MC_MSMC_A1_P": 4.0,
+        "MC_MSMC_A1_R": 4.0,
+        "MC_MSMC_A1_Y": 0.5,
+        "MC_MSMC_BND_P": 0.01,
+        "MC_MSMC_BND_R": 0.01,
+        "MC_MSMC_BND_Y": 0.01,
+        "MC_MSMC_CFG": 1,
+        "MC_MSMC_C_P": 10.0,
+        "MC_MSMC_C_R": 10.0,
+        "MC_MSMC_C_Y": 4.0,
+        "MC_MSMC_EFF_P": 0.53,
+        "MC_MSMC_EFF_R": 0.56,
+        "MC_MSMC_EFF_Y": 0.8,
+        "MC_MSMC_ETA_P": 1.1925,
+        "MC_MSMC_ETA_R": 1.26,
+        "MC_MSMC_ETA_Y": 0.2944005,
+        "MC_MSMC_ILIM_P": 0.0,
+        "MC_MSMC_ILIM_R": 0.0,
+        "MC_MSMC_ILIM_Y": 0.0,
+        "MC_MSMC_JR": 1.5e-05,
+        "MC_MSMC_J_P": 0.0037,
+        "MC_MSMC_J_R": 0.0027,
+        "MC_MSMC_J_Y": 0.0194,
+        "MC_MSMC_KS_P": 2.0,
+        "MC_MSMC_KS_R": 2.0,
+        "MC_MSMC_KS_Y": 4.0,
+        "MC_MSMC_ROTOR_D": 12,
+        "MC_MSMC_ROTOR_K": 1000.0,
+        "MC_MSMC_RSPD_L": 0.0,
+        "MC_MSMC_TMAX_P": 1.0,
+        "MC_MSMC_TMAX_R": 1.0,
+        "MC_MSMC_TMAX_Y": 1.0,
+        "MC_RATE_CTRL_T": 2,
+        "MC_SMC_LPF": 0.0,
+        "MC_SMC_SLEW": 0.0,
+        "MC_SMC_WD_ERR": 1.0,
+        "MC_SMC_WD_TOUT": 1.0
+      },
+      "protocol_class": "bench_replication",
+      "source_evidence": [
+        "tmp_mpc_logs/px4_mode2_configure.py",
+        "a509.pdf"
+      ],
+      "status": "bench_replication"
+    }
+  ],
+  "claim_limitations": [
+    "This is a native-stack engineering comparison, not a claim that the proper-implicit super-twisting kernel is novel.",
+    "Mode 3 shaped and conditioned references are diagnostics; primary tracking is scored against the common raw rate setpoint.",
+    "a509.pdf supports Mode 2 lineage and locked-bench replication only, not Mode 3 novelty.",
+    "No checked-in candidate card is publication-qualified until a fresh typed post-reboot receipt and every staged trust gate pass without further tuning."
+  ],
+  "controllers": {
+    "0": {
+      "display_name": "PX4 PID",
+      "identity": "pid",
+      "parameter_signature": [
+        "MC_RATE_CTRL_T",
+        "MC_ROLLRATE_K",
+        "MC_ROLLRATE_P",
+        "MC_ROLLRATE_I",
+        "MC_ROLLRATE_D",
+        "MC_ROLLRATE_FF",
+        "MC_RR_INT_LIM",
+        "MC_ROLLRATE_MAX",
+        "MC_PITCHRATE_K",
+        "MC_PITCHRATE_P",
+        "MC_PITCHRATE_I",
+        "MC_PITCHRATE_D",
+        "MC_PITCHRATE_FF",
+        "MC_PR_INT_LIM",
+        "MC_PITCHRATE_MAX",
+        "MC_YAWRATE_K",
+        "MC_YAWRATE_P",
+        "MC_YAWRATE_I",
+        "MC_YAWRATE_D",
+        "MC_YAWRATE_FF",
+        "MC_YR_INT_LIM",
+        "MC_YAWRATE_MAX"
+      ]
+    },
+    "2": {
+      "display_name": "model-based SMC",
+      "identity": "model_smc",
+      "parameter_signature": [
+        "MC_RATE_CTRL_T",
+        "MC_MSMC_CFG",
+        "MC_MSMC_J_R",
+        "MC_MSMC_J_P",
+        "MC_MSMC_J_Y",
+        "MC_MSMC_EFF_R",
+        "MC_MSMC_EFF_P",
+        "MC_MSMC_EFF_Y",
+        "MC_MSMC_C_R",
+        "MC_MSMC_C_P",
+        "MC_MSMC_C_Y",
+        "MC_MSMC_ETA_R",
+        "MC_MSMC_ETA_P",
+        "MC_MSMC_ETA_Y",
+        "MC_MSMC_BND_R",
+        "MC_MSMC_BND_P",
+        "MC_MSMC_BND_Y",
+        "MC_MSMC_KS_R",
+        "MC_MSMC_KS_P",
+        "MC_MSMC_KS_Y",
+        "MC_MSMC_RSPD_L",
+        "MC_MSMC_ILIM_R",
+        "MC_MSMC_ILIM_P",
+        "MC_MSMC_ILIM_Y",
+        "MC_MSMC_TMAX_R",
+        "MC_MSMC_TMAX_P",
+        "MC_MSMC_TMAX_Y",
+        "MC_MSMC_A1_R",
+        "MC_MSMC_A1_P",
+        "MC_MSMC_A1_Y",
+        "MC_MSMC_JR",
+        "MC_MSMC_ROTOR_K",
+        "MC_MSMC_ROTOR_D",
+        "MC_SMC_LPF",
+        "MC_SMC_SLEW",
+        "MC_SMC_WD_ERR",
+        "MC_SMC_WD_TOUT"
+      ]
+    },
+    "3": {
+      "display_name": "proper-implicit super-twisting SMC",
+      "identity": "implicit_super_twisting",
+      "parameter_signature": [
+        "MC_RATE_CTRL_T",
+        "MC_AST_CFG",
+        "MC_AST_ABL",
+        "MC_AST_J_R",
+        "MC_AST_J_P",
+        "MC_AST_J_Y",
+        "MC_AST_EFF_R",
+        "MC_AST_EFF_P",
+        "MC_AST_EFF_Y",
+        "MC_AST_K1_R",
+        "MC_AST_K1_P",
+        "MC_AST_K1_Y",
+        "MC_AST_K2_R",
+        "MC_AST_K2_P",
+        "MC_AST_K2_Y",
+        "MC_AST_TMAX_R",
+        "MC_AST_TMAX_P",
+        "MC_AST_TMAX_Y",
+        "MC_AST_RACC_R",
+        "MC_AST_RACC_P",
+        "MC_AST_RACC_Y",
+        "MC_AST_RJERK_R",
+        "MC_AST_RJERK_P",
+        "MC_AST_RJERK_Y",
+        "MC_AST_TRES_R",
+        "MC_AST_TRES_P",
+        "MC_AST_TRES_Y",
+        "MC_AST_RP_EXT",
+        "MC_AST_RP_K1_B",
+        "MC_AST_RP_AIR",
+        "MC_AST_YAW_EXT",
+        "MC_AST_TAU_R",
+        "MC_AST_TAU_P",
+        "MC_AST_TAU_Y",
+        "MC_AST_SLEW_R",
+        "MC_AST_SLEW_P",
+        "MC_AST_SLEW_Y",
+        "MC_AST_DU_R",
+        "MC_AST_DU_P",
+        "MC_AST_DU_Y",
+        "MC_AST_SBD_R",
+        "MC_AST_SBD_P",
+        "MC_AST_SBD_Y",
+        "MC_AST_TRK_B",
+        "MC_AST_RFF",
+        "MC_AST_RFF_RP",
+        "MC_AST_GYRO",
+        "MC_AST_DT_MIN",
+        "MC_AST_DT_MAX",
+        "MC_AST_REC_ERR",
+        "MC_AST_QK1_ERR",
+        "MC_AST_REL_ERR",
+        "MC_AST_REL_RATE",
+        "MC_AST_TRIM_CMD",
+        "MC_AST_TRIM_ERR",
+        "MC_AST_TRIM_ACC",
+        "MC_AST_TRIM_DWL",
+        "MC_AST_TRIM_TC"
+      ]
+    }
+  },
+  "counterbalancing": {
+    "orders": [
+      [
+        0,
+        2,
+        3
+      ],
+      [
+        0,
+        3,
+        2
+      ],
+      [
+        2,
+        0,
+        3
+      ],
+      [
+        2,
+        3,
+        0
+      ],
+      [
+        3,
+        0,
+        2
+      ],
+      [
+        3,
+        2,
+        0
+      ]
+    ],
+    "reboot_between_runs": true,
+    "seed_required": true,
+    "supercycle_blocks": 6
+  },
+  "endpoint_profiles": [
+    {
+      "endpoint_profile_id": "primary-endpoints-v1",
+      "primary": [
+        {
+          "endpoint_id": "roll-pitch-rate-error-rms",
+          "formula": "sqrt(mean((e_roll^2+e_pitch^2)/2))",
+          "reference": "common_raw_rate_setpoint",
+          "window": "frozen_square"
+        },
+        {
+          "endpoint_id": "roll-pitch-hf-torque-rms",
+          "filter": {
+            "cutoff_hz": 4.0,
+            "initial_low_pass": "first_aligned_sample",
+            "method": "causal_first_order_low_pass_residual",
+            "sample_alignment": "common_roll_pitch_timestamps",
+            "time_constant_formula": "1/(2*pi*cutoff_hz)"
+          },
+          "formula": "sqrt(mean((u_roll_hf^2+u_pitch_hf^2)/2))",
+          "high_pass_hz": 4.0,
+          "window": "frozen_square"
+        }
+      ],
+      "secondary": [
+        "per-axis rate tracking",
+        "yaw step response",
+        "torque variation",
+        "allocator residual",
+        "motor usage",
+        "position error",
+        "energy and current when present",
+        "timing diagnostics"
+      ]
+    },
+    {
+      "endpoint_profile_id": "mode2-replication-endpoints-v1",
+      "primary": [
+        "release recovery",
+        "surface convergence",
+        "chattering spectrum"
+      ],
+      "secondary": [
+        "torque clipping",
+        "attitude stiffness"
+      ]
+    }
+  ],
+  "evidence_classes": [
+    "bench_replication",
+    "confirmatory",
+    "development",
+    "mechanism_ablation",
+    "pilot"
+  ],
+  "exclusions": {
+    "external_only": [
+      "predeclared weather violation",
+      "independently verified logging corruption",
+      "airspace interruption",
+      "battery outside frozen pre-run bounds"
+    ],
+    "never_exclude": [
+      "controller fault",
+      "saturation",
+      "poor tracking",
+      "allocator failure",
+      "failsafe",
+      "runtime configuration invalid"
+    ],
+    "rerun_policy": "Retain original records and rerun the entire block under a new block ID only for a predeclared external exclusion."
+  },
+  "gate_profiles": [
+    {
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "gates": [
+        {
+          "gate_id": "position-rms",
+          "metric": "square.position_error_rms",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.05,
+          "unit": "m"
+        },
+        {
+          "gate_id": "position-p95",
+          "metric": "square.position_error_p95",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.08,
+          "unit": "m"
+        },
+        {
+          "gate_id": "position-max",
+          "metric": "square.position_error_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.12,
+          "unit": "m"
+        },
+        {
+          "gate_id": "square-final-mean",
+          "metric": "square.final_error_mean",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.03,
+          "unit": "m"
+        },
+        {
+          "gate_id": "square-final-max",
+          "metric": "square.final_error_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.055,
+          "unit": "m"
+        },
+        {
+          "gate_id": "takeoff-final-max",
+          "metric": "takeoff.final_error_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.08,
+          "unit": "m"
+        },
+        {
+          "gate_id": "roll-rate-rms",
+          "metric": "rate.roll.error_rms",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.12,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "pitch-rate-rms",
+          "metric": "rate.pitch.error_rms",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.12,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "yaw-rate-rms",
+          "metric": "rate.yaw.error_rms",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.1,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "roll-rate-hf",
+          "metric": "rate.roll.hf_rms_4hz",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.08,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "pitch-rate-hf",
+          "metric": "rate.pitch.hf_rms_4hz",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.08,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "yaw-rate-hf",
+          "metric": "rate.yaw.hf_rms_4hz",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.06,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "roll-excitation",
+          "metric": "rate.roll.setpoint_rms",
+          "operator": ">=",
+          "scope": "universal",
+          "threshold": 0.01,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "pitch-excitation",
+          "metric": "rate.pitch.setpoint_rms",
+          "operator": ">=",
+          "scope": "universal",
+          "threshold": 0.01,
+          "unit": "rad/s"
+        },
+        {
+          "gate_id": "roll-torque-occupancy",
+          "metric": "torque.roll.envelope_occupancy",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.05,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "pitch-torque-occupancy",
+          "metric": "torque.pitch.envelope_occupancy",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.05,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "yaw-torque-occupancy",
+          "metric": "torque.yaw.envelope_occupancy",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.05,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "torque-envelope-excess",
+          "metric": "torque.envelope_excess_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.002,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "unallocated-torque",
+          "metric": "allocator.unallocated_torque_norm_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.005,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "unallocated-thrust",
+          "metric": "allocator.unallocated_thrust_norm_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.001,
+          "unit": "normalized_thrust"
+        },
+        {
+          "gate_id": "motor-max",
+          "metric": "actuator.motor_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.95,
+          "unit": "normalized_output"
+        },
+        {
+          "gate_id": "motor-high-samples",
+          "metric": "actuator.motor_high_samples",
+          "operator": "==",
+          "scope": "universal",
+          "threshold": 0,
+          "unit": "samples"
+        },
+        {
+          "gate_id": "thrust-achieved",
+          "metric": "allocator.thrust_achieved_fraction",
+          "operator": "==",
+          "scope": "universal",
+          "threshold": 1.0,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "torque-achieved",
+          "metric": "allocator.torque_achieved_fraction",
+          "operator": "==",
+          "scope": "universal",
+          "threshold": 1.0,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "terminal-growth",
+          "metric": "rate.terminal_growth_ratio",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 2.5,
+          "unit": "ratio"
+        },
+        {
+          "gate_id": "failsafe-samples",
+          "metric": "failsafe.samples",
+          "operator": "==",
+          "scope": "universal",
+          "threshold": 0,
+          "unit": "samples"
+        },
+        {
+          "gate_id": "controller-card-changes",
+          "metric": "controller.card_change_samples",
+          "operator": "==",
+          "scope": "universal",
+          "threshold": 0,
+          "unit": "samples"
+        },
+        {
+          "gate_id": "yaw-commanded-excursion",
+          "metric": "yaw.commanded_excursion",
+          "operator": ">=",
+          "scope": "universal",
+          "threshold": 50.0,
+          "unit": "deg"
+        },
+        {
+          "gate_id": "yaw-error-rms",
+          "metric": "yaw.error_rms",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 18.0,
+          "unit": "deg"
+        },
+        {
+          "gate_id": "yaw-final-error",
+          "metric": "yaw.final_error_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 5.0,
+          "unit": "deg"
+        },
+        {
+          "gate_id": "yaw-settling",
+          "metric": "yaw.settling_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 1.5,
+          "unit": "s"
+        },
+        {
+          "gate_id": "yaw-rate-excitation",
+          "metric": "yaw.rate_excitation",
+          "operator": ">=",
+          "scope": "universal",
+          "threshold": 20.0,
+          "unit": "deg/s"
+        },
+        {
+          "gate_id": "yaw-hold-position-rms",
+          "metric": "yaw.position_rms",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.08,
+          "unit": "m"
+        },
+        {
+          "gate_id": "yaw-hold-position-max",
+          "metric": "yaw.position_max",
+          "operator": "<=",
+          "scope": "universal",
+          "threshold": 0.15,
+          "unit": "m"
+        },
+        {
+          "gate_id": "pid-integrator-excess",
+          "metric": "pid.integrator_excess_max",
+          "operator": "<=",
+          "scope": "pid",
+          "threshold": 0.002,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "pid-output-bound",
+          "metric": "pid.output_abs_max",
+          "operator": "<=",
+          "scope": "pid",
+          "threshold": 1.002,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "mode2-status-rate",
+          "metric": "mode2.status_rate",
+          "operator": ">=",
+          "scope": "mode2",
+          "threshold": 100.0,
+          "unit": "Hz"
+        },
+        {
+          "gate_id": "mode2-model-valid",
+          "metric": "mode2.model_valid_fraction",
+          "operator": "==",
+          "scope": "mode2",
+          "threshold": 1.0,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode2-limit-occupancy",
+          "metric": "mode2.limit_occupancy_max",
+          "operator": "<=",
+          "scope": "mode2",
+          "threshold": 0.05,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode2-torque-excess",
+          "metric": "mode2.torque_excess_max",
+          "operator": "<=",
+          "scope": "mode2",
+          "threshold": 0.002,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "mode3-status-rate",
+          "metric": "mode3.status_rate",
+          "operator": ">=",
+          "scope": "mode3",
+          "threshold": 100.0,
+          "unit": "Hz"
+        },
+        {
+          "gate_id": "mode3-invalid-dt",
+          "metric": "mode3.invalid_dt_fraction",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0.0,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode3-allocator-valid",
+          "metric": "mode3.allocator_valid_fraction",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 1.0,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode3-allocator-stale",
+          "metric": "mode3.allocator_stale_fraction",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0.0,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode3-allocation-residual",
+          "metric": "mode3.allocation_residual_max",
+          "operator": "<=",
+          "scope": "mode3",
+          "threshold": 0.005,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "mode3-torque-timestamp-match",
+          "metric": "mode3.torque_timestamp_match_fraction",
+          "operator": ">=",
+          "scope": "mode3",
+          "threshold": 0.99,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode3-internal-saturation",
+          "metric": "mode3.internal_saturation_fraction",
+          "operator": "<=",
+          "scope": "mode3",
+          "threshold": 0.05,
+          "unit": "fraction"
+        },
+        {
+          "gate_id": "mode3-command-mismatch",
+          "metric": "mode3.command_mismatch_max",
+          "operator": "<=",
+          "scope": "mode3",
+          "threshold": 0.002,
+          "unit": "normalized_torque"
+        },
+        {
+          "gate_id": "mode3-bound-violations",
+          "metric": "mode3.bound_violations",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0,
+          "unit": "events"
+        },
+        {
+          "gate_id": "mode3-state-recoveries",
+          "metric": "mode3.state_recoveries",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0,
+          "unit": "events"
+        },
+        {
+          "gate_id": "mode3-ground-containment-airborne",
+          "metric": "mode3.airborne_ground_containment_events",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0,
+          "unit": "events"
+        },
+        {
+          "gate_id": "mode3-wrong-direction-escapes",
+          "metric": "mode3.wrong_direction_escapes",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0,
+          "unit": "events"
+        },
+        {
+          "gate_id": "mode3-runtime-fault",
+          "metric": "mode3.runtime_fault",
+          "operator": "==",
+          "scope": "mode3",
+          "threshold": 0,
+          "unit": "boolean"
+        },
+        {
+          "gate_id": "target-deadline-misses",
+          "metric": "target.deadline_misses",
+          "operator": "==",
+          "scope": "resource",
+          "threshold": 0,
+          "unit": "events"
+        },
+        {
+          "gate_id": "target-cycle-max",
+          "metric": "target.mc_rate_control_cycle_max",
+          "operator": "<=",
+          "scope": "resource",
+          "threshold": 500.0,
+          "unit": "us"
+        },
+        {
+          "gate_id": "target-stack-free",
+          "metric": "target.wq_rate_ctrl_stack_free",
+          "operator": ">=",
+          "scope": "resource",
+          "threshold": 512.0,
+          "unit": "bytes"
+        }
+      ]
+    }
+  ],
+  "logging_profile": {
+    "SDLOG_PROFILE": 25,
+    "message_definition_paths": [
+      "msg/AstsmcAllocatorStatus.msg",
+      "msg/AstsmcSafetyStatus.msg",
+      "msg/AstsmcStatus.msg",
+      "msg/ControlAllocatorStatus.msg",
+      "msg/RateCtrlStatus.msg",
+      "msg/VehicleTorqueSetpoint.msg",
+      "msg/versioned/ActuatorMotors.msg",
+      "msg/versioned/TrajectorySetpoint.msg",
+      "msg/versioned/VehicleAngularVelocity.msg",
+      "msg/versioned/VehicleAttitude.msg",
+      "msg/versioned/VehicleLandDetected.msg",
+      "msg/versioned/VehicleLocalPosition.msg",
+      "msg/versioned/VehicleRatesSetpoint.msg",
+      "msg/versioned/VehicleStatus.msg"
+    ],
+    "mode2_required_topics": [
+      "rate_ctrl_status"
+    ],
+    "mode3_required_topics": [
+      "astsmc_allocator_status",
+      "astsmc_safety_status",
+      "astsmc_status"
+    ],
+    "required_topics": [
+      "actuator_motors",
+      "control_allocator_status",
+      "rate_ctrl_status",
+      "trajectory_setpoint",
+      "vehicle_angular_velocity",
+      "vehicle_attitude",
+      "vehicle_land_detected",
+      "vehicle_local_position",
+      "vehicle_rates_setpoint",
+      "vehicle_status",
+      "vehicle_torque_setpoint"
+    ]
+  },
+  "parameter_type_policy": {
+    "int32": [
+      "IMU_GYRO_RATEMAX",
+      "MC_AIRMODE",
+      "MC_AST_ABL",
+      "MC_AST_CFG",
+      "MC_AST_RP_AIR",
+      "MC_BAT_SCALE_EN",
+      "MC_MSMC_CFG",
+      "MC_MSMC_ROTOR_D",
+      "MC_RATE_CTRL_T",
+      "SDLOG_PROFILE"
+    ],
+    "policy_id": "uav985-px4-mav-param-types-v1",
+    "real32": [
+      "IMU_GYRO_CUTOFF",
+      "MC_AST_DT_MAX",
+      "MC_AST_DT_MIN",
+      "MC_AST_DU_P",
+      "MC_AST_DU_R",
+      "MC_AST_DU_Y",
+      "MC_AST_EFF_P",
+      "MC_AST_EFF_R",
+      "MC_AST_EFF_Y",
+      "MC_AST_GYRO",
+      "MC_AST_J_P",
+      "MC_AST_J_R",
+      "MC_AST_J_Y",
+      "MC_AST_K1_P",
+      "MC_AST_K1_R",
+      "MC_AST_K1_Y",
+      "MC_AST_K2_P",
+      "MC_AST_K2_R",
+      "MC_AST_K2_Y",
+      "MC_AST_QK1_ERR",
+      "MC_AST_RACC_P",
+      "MC_AST_RACC_R",
+      "MC_AST_RACC_Y",
+      "MC_AST_REC_ERR",
+      "MC_AST_REL_ERR",
+      "MC_AST_REL_RATE",
+      "MC_AST_RFF",
+      "MC_AST_RFF_RP",
+      "MC_AST_RJERK_P",
+      "MC_AST_RJERK_R",
+      "MC_AST_RJERK_Y",
+      "MC_AST_RP_EXT",
+      "MC_AST_RP_K1_B",
+      "MC_AST_SBD_P",
+      "MC_AST_SBD_R",
+      "MC_AST_SBD_Y",
+      "MC_AST_SLEW_P",
+      "MC_AST_SLEW_R",
+      "MC_AST_SLEW_Y",
+      "MC_AST_TAU_P",
+      "MC_AST_TAU_R",
+      "MC_AST_TAU_Y",
+      "MC_AST_TMAX_P",
+      "MC_AST_TMAX_R",
+      "MC_AST_TMAX_Y",
+      "MC_AST_TRES_P",
+      "MC_AST_TRES_R",
+      "MC_AST_TRES_Y",
+      "MC_AST_TRIM_ACC",
+      "MC_AST_TRIM_CMD",
+      "MC_AST_TRIM_DWL",
+      "MC_AST_TRIM_ERR",
+      "MC_AST_TRIM_TC",
+      "MC_AST_TRK_B",
+      "MC_AST_YAW_EXT",
+      "MC_MSMC_A1_P",
+      "MC_MSMC_A1_R",
+      "MC_MSMC_A1_Y",
+      "MC_MSMC_BND_P",
+      "MC_MSMC_BND_R",
+      "MC_MSMC_BND_Y",
+      "MC_MSMC_C_P",
+      "MC_MSMC_C_R",
+      "MC_MSMC_C_Y",
+      "MC_MSMC_EFF_P",
+      "MC_MSMC_EFF_R",
+      "MC_MSMC_EFF_Y",
+      "MC_MSMC_ETA_P",
+      "MC_MSMC_ETA_R",
+      "MC_MSMC_ETA_Y",
+      "MC_MSMC_ILIM_P",
+      "MC_MSMC_ILIM_R",
+      "MC_MSMC_ILIM_Y",
+      "MC_MSMC_JR",
+      "MC_MSMC_J_P",
+      "MC_MSMC_J_R",
+      "MC_MSMC_J_Y",
+      "MC_MSMC_KS_P",
+      "MC_MSMC_KS_R",
+      "MC_MSMC_KS_Y",
+      "MC_MSMC_ROTOR_K",
+      "MC_MSMC_RSPD_L",
+      "MC_MSMC_TMAX_P",
+      "MC_MSMC_TMAX_R",
+      "MC_MSMC_TMAX_Y",
+      "MC_PITCHRATE_D",
+      "MC_PITCHRATE_FF",
+      "MC_PITCHRATE_I",
+      "MC_PITCHRATE_K",
+      "MC_PITCHRATE_MAX",
+      "MC_PITCHRATE_P",
+      "MC_PITCH_P",
+      "MC_PR_INT_LIM",
+      "MC_ROLLRATE_D",
+      "MC_ROLLRATE_FF",
+      "MC_ROLLRATE_I",
+      "MC_ROLLRATE_K",
+      "MC_ROLLRATE_MAX",
+      "MC_ROLLRATE_P",
+      "MC_ROLL_P",
+      "MC_RR_INT_LIM",
+      "MC_SMC_LPF",
+      "MC_SMC_SLEW",
+      "MC_SMC_WD_ERR",
+      "MC_SMC_WD_TOUT",
+      "MC_YAWRATE_D",
+      "MC_YAWRATE_FF",
+      "MC_YAWRATE_I",
+      "MC_YAWRATE_K",
+      "MC_YAWRATE_MAX",
+      "MC_YAWRATE_P",
+      "MC_YAW_P",
+      "MC_YAW_TQ_CUTOFF",
+      "MC_YR_INT_LIM",
+      "MIS_TKO_ALT_MAX"
+    ],
+    "reboot_required": [
+      "MC_AST_ABL",
+      "SDLOG_PROFILE"
+    ]
+  },
+  "protocols": [
+    {
+      "card_ids": [
+        "uav985-pid-native-candidate-v1",
+        "uav985-mode2-authority-candidate-v1",
+        "uav985-mode3-allocator-aware-candidate-v1"
+      ],
+      "endpoint_profile_id": "primary-endpoints-v1",
+      "evidence_class": "pilot",
+      "free_flight": true,
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "protocol_id": "primary-native-v1",
+      "scenario_id": "offboard-square-smooth-v1",
+      "statistics_profile_id": "paired-three-arm-v1"
+    },
+    {
+      "card_ids": [
+        "uav985-mode2-paper-candidate-v1",
+        "uav985-mode2-paper-hover-candidate-v1",
+        "uav985-mode2-paper-strict-bench-v1"
+      ],
+      "endpoint_profile_id": "mode2-replication-endpoints-v1",
+      "evidence_class": "bench_replication",
+      "free_flight": false,
+      "gate_profile_id": "absolute-flight-gates-v1",
+      "protocol_id": "mode2-paper-replication-v1",
+      "scenario_id": "rotation-locked-release-v1",
+      "statistics_profile_id": "descriptive-bench-v1"
+    }
+  ],
+  "scenarios": [
+    {
+      "implementation": "tmp_mpc_logs/offboard_square_smooth.py",
+      "requirements": {
+        "altitude_m": 2.0,
+        "common_raw_rate_setpoint": true,
+        "complete_square": true,
+        "hold_s": 2.0,
+        "move_s": 3.2,
+        "side_m": 0.6,
+        "takeoff_hold_s": 8.0,
+        "yaw_hold_s": 3.0,
+        "yaw_step_deg": 30.0,
+        "yaw_transitions": 3
+      },
+      "scenario_id": "offboard-square-smooth-v1"
+    },
+    {
+      "implementation": "tmp_mpc_logs/px4_mode2_configure.py",
+      "requirements": {
+        "free_flight": false,
+        "rotation_locked": true
+      },
+      "scenario_id": "rotation-locked-release-v1"
+    }
+  ],
+  "schema_version": 1,
+  "shared_platform_policy": {
+    "parameter_signature": [
+      "MC_BAT_SCALE_EN",
+      "MC_YAW_TQ_CUTOFF",
+      "MC_AIRMODE",
+      "MC_ROLL_P",
+      "MC_PITCH_P",
+      "MC_YAW_P",
+      "MIS_TKO_ALT_MAX",
+      "SDLOG_PROFILE",
+      "IMU_GYRO_CUTOFF",
+      "IMU_GYRO_RATEMAX"
+    ],
+    "parameters": {
+      "IMU_GYRO_CUTOFF": 40.0,
+      "IMU_GYRO_RATEMAX": 800,
+      "MC_AIRMODE": 0,
+      "MC_BAT_SCALE_EN": 0,
+      "MC_PITCH_P": 4.0,
+      "MC_ROLL_P": 4.0,
+      "MC_YAW_P": 0.5,
+      "MC_YAW_TQ_CUTOFF": 2.0,
+      "MIS_TKO_ALT_MAX": 1.0,
+      "SDLOG_PROFILE": 25
+    },
+    "policy_id": "uav985-shared-platform-policy-v1",
+    "policy_note": "The primary campaign fixes estimator, outer loops, allocator, battery policy, logging, scenario, hardware, and environmental bounds across arms. Mode 3's native yaw-filter bypass remains part of its deployable stack and is isolated only in a separately frozen matched-policy ablation."
+  },
+  "source_bundles": [
+    {
+      "bundle_id": "protocol-v1",
+      "paths": [
+        "tmp_mpc_logs/offboard_square_smooth.py",
+        "tmp_mpc_logs/run_uav985_trajectory_grid.py",
+        "tmp_mpc_logs/run_uav985_mpc_acceptance.py"
+      ]
+    },
+    {
+      "bundle_id": "analysis-v1",
+      "paths": [
+        "Tools/analyze_smc_flight.py",
+        "Tools/uav985_rate_control_study.py",
+        "tmp_mpc_logs/analyze_offboard_square.py",
+        "tmp_mpc_logs/run_uav985_mpc_acceptance.py"
+      ]
+    },
+    {
+      "bundle_id": "firmware-v1",
+      "paths": [
+        "src/lib/rate_control/rate_control.cpp",
+        "src/lib/rate_control/rate_control.hpp",
+        "src/modules/mc_rate_control/MulticopterRateControl.cpp",
+        "src/modules/mc_rate_control/MulticopterRateControl.hpp",
+        "src/modules/mc_rate_control/mc_rate_control_params.yaml",
+        "msg/AstsmcStatus.msg"
+      ]
+    },
+    {
+      "bundle_id": "installer-v1",
+      "paths": [
+        "Tools/uav985_rate_control_study.py",
+        "tmp_mpc_logs/px4_rate_control_study_configure.py",
+        "tmp_mpc_logs/px4_round1_configure.py",
+        "tmp_mpc_logs/px4_mode2_configure.py"
+      ]
+    }
+  ],
+  "statistics_profiles": [
+    {
+      "activity_superiority": {
+        "contrasts": [
+          "mode3-minus-pid",
+          "mode3-minus-mode2"
+        ],
+        "criterion": "difference below zero",
+        "family_wise_alpha": 0.05,
+        "gate": "both tracking contrasts pass",
+        "multiplicity": "Holm"
+      },
+      "experimental_unit": "complete matched three-flight block",
+      "pilot": {
+        "activity_effect": 0.002,
+        "excluded_from_confirmation": true,
+        "minimum_supercycles": 1,
+        "power": 0.9,
+        "round_to_multiple": 6,
+        "sample_size_max_blocks": 36,
+        "sample_size_min_blocks": 12
+      },
+      "sensitivity": {
+        "block_bootstrap": {
+          "confidence": 0.95,
+          "replicates": 20000,
+          "seed": 98501
+        },
+        "paired_sign_flip": {
+          "exhaustive_max_blocks": 20,
+          "monte_carlo_draws": 100000,
+          "seed": 98502
+        },
+        "period_adjusted_model": {
+          "contrasts": [
+            "mode3-minus-pid",
+            "mode3-minus-mode2"
+          ],
+          "fixed_effects": [
+            "block",
+            "period",
+            "controller"
+          ]
+        }
+      },
+      "statistics_profile_id": "paired-three-arm-v1",
+      "tracking_noninferiority": {
+        "contrasts": [
+          "mode3-minus-pid",
+          "mode3-minus-mode2"
+        ],
+        "margin_rad_s": 0.02,
+        "method": "paired Student-t upper confidence bound",
+        "one_sided_alpha_each": 0.025
+      }
+    },
+    {
+      "analysis": "descriptive only",
+      "experimental_unit": "bench release",
+      "statistics_profile_id": "descriptive-bench-v1"
+    }
+  ],
+  "study_id": "uav985-rate-control-study-v1",
+  "title": "UAV985 native rate-controller engineering comparison"
+}
