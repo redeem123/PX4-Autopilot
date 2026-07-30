@@ -145,7 +145,7 @@ float simulateAstsmcScalarRamp(bool model_assisted)
 		const float time = sample * dt;
 		const float target = math::min(ramp_rate * time, target_limit);
 		const Vector3f torque = rate_control.update(Vector3f(rate, 0.f, 0.f), Vector3f(target, 0.f, 0.f),
-							    Vector3f(), dt, false);
+					Vector3f(), dt, false);
 		rate += control_gain * torque(0) * dt;
 
 		if (time > 0.2f) {
@@ -1492,7 +1492,7 @@ TEST(RateControlTest, ImplicitSuperTwistingMaskZeroMatchesFrozenNativeTrace)
 
 	for (int sample = 0; sample < 12; sample++) {
 		const Vector3f setpoint = sample < 4 ? Vector3f() :
-				  (sample < 8 ? Vector3f(0.6f, -0.4f, 0.2f) : Vector3f(-0.3f, 0.5f, -0.1f));
+					  (sample < 8 ? Vector3f(0.6f, -0.4f, 0.2f) : Vector3f(-0.3f, 0.5f, -0.1f));
 		const Vector3f torque = rate_control.update(rate, setpoint, acceleration, 0.004f, false, 0.004f);
 		rate += Vector3f(0.02f, -0.01f, 0.005f);
 
@@ -1555,9 +1555,9 @@ TEST(RateControlTest, AstsmcAblationMaskDoesNotAffectPidOrModelBasedSmc)
 	parameters.ablation_mask = RateControl::ASTSMC_ABLATION_KNOWN_MASK;
 	ASSERT_TRUE(configureAstsmc(masked_pid, parameters));
 	EXPECT_EQ(masked_pid.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
-			Vector3f(), 0.004f, false),
+				    Vector3f(), 0.004f, false),
 		  baseline_pid.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
-			Vector3f(), 0.004f, false));
+				      Vector3f(), 0.004f, false));
 
 	RateControl baseline_smc;
 	RateControl masked_smc;
@@ -1568,9 +1568,9 @@ TEST(RateControlTest, AstsmcAblationMaskDoesNotAffectPidOrModelBasedSmc)
 	ASSERT_TRUE(baseline_smc.setControllerType(2));
 	ASSERT_TRUE(masked_smc.setControllerType(2));
 	EXPECT_EQ(masked_smc.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
-			Vector3f(), 0.004f, false),
+				    Vector3f(), 0.004f, false),
 		  baseline_smc.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
-			Vector3f(), 0.004f, false));
+				      Vector3f(), 0.004f, false));
 }
 
 struct CanonicalAstsmcStep {
@@ -1668,7 +1668,7 @@ TEST(RateControlTest, ImplicitSuperTwistingSignTransformMatchesCanonicalEquation
 	for (const TestCase &test_case : test_cases) {
 		const float canonical_limit = test_case.control_gain * test_case.torque_limit;
 		const CanonicalAstsmcStep canonical = canonicalConditionedAstsmcStep(test_case.sliding,
-				test_case.canonical_state, test_case.k1, test_case.k2, canonical_limit, test_case.dt);
+						      test_case.canonical_state, test_case.k1, test_case.k2, canonical_limit, test_case.dt);
 		const TransformedAstsmcStep transformed = transformedConditionedAstsmcStep(test_case.sliding,
 				-test_case.canonical_state, test_case.k1, test_case.k2, test_case.control_gain,
 				test_case.torque_limit, test_case.dt);
@@ -1703,10 +1703,10 @@ TEST(RateControlTest, ImplicitSuperTwistingProductionStepMatchesCanonicalEquatio
 	for (const TestCase &test_case : test_cases) {
 		const float canonical_limit = test_case.control_gain * test_case.torque_limit;
 		const CanonicalAstsmcStep canonical = canonicalConditionedAstsmcStep(test_case.sliding,
-				test_case.canonical_state, test_case.k1, test_case.k2, canonical_limit, test_case.dt);
+						      test_case.canonical_state, test_case.k1, test_case.k2, canonical_limit, test_case.dt);
 		const RateControl::AstsmcScalarStep production = RateControl::implicitSuperTwistingStep(
-				test_case.sliding, -test_case.canonical_state, test_case.k1, test_case.k2,
-				canonical_limit, test_case.dt);
+					test_case.sliding, -test_case.canonical_state, test_case.k1, test_case.k2,
+					canonical_limit, test_case.dt);
 
 		EXPECT_NEAR(production.reaching_input_limited, -canonical.input, 1e-6f);
 		EXPECT_NEAR(production.state_next, -canonical.state_next, 1e-6f);
@@ -1820,7 +1820,7 @@ TEST(RateControlTest, ImplicitSuperTwistingQuietK1AblationPreservesRecoveryBoost
 	astsmc_status_s quiet_status{};
 	rate_control.getAstsmcStatus(quiet_status);
 	const RateControl::AstsmcScalarStep quiet_step = RateControl::implicitSuperTwistingStep(
-			0.1f, 0.f, 4.5f, parameters.k2(0), parameters.residual_torque_limit(0), 0.004f);
+				0.1f, 0.f, 4.5f, parameters.k2(0), parameters.residual_torque_limit(0), 0.004f);
 	EXPECT_NEAR(quiet_status.reaching_input_raw[0], quiet_step.reaching_input_raw, 1e-6f);
 
 	rate_control.resetAstsmcState();
@@ -1828,7 +1828,7 @@ TEST(RateControlTest, ImplicitSuperTwistingQuietK1AblationPreservesRecoveryBoost
 	astsmc_status_s recovery_status{};
 	rate_control.getAstsmcStatus(recovery_status);
 	const RateControl::AstsmcScalarStep recovery_step = RateControl::implicitSuperTwistingStep(
-			1.f, 0.f, 6.f, parameters.k2(0), parameters.residual_torque_limit(0), 0.004f);
+				1.f, 0.f, 6.f, parameters.k2(0), parameters.residual_torque_limit(0), 0.004f);
 	EXPECT_NEAR(recovery_status.reaching_input_raw[0], recovery_step.reaching_input_raw, 1e-6f);
 }
 
@@ -1853,7 +1853,7 @@ TEST(RateControlTest, ImplicitSuperTwistingQuietK1SchedulingReducesSmallErrorRea
 					+ expected_k1 * sqrtf(sliding - lambda * dt * dt);
 	const float full_lambda = parameters.k2(0) - 0.25f * parameters.k1(0) * parameters.k1(0);
 	const float full_k1_reaching = 2.f * full_lambda * dt
-					     + parameters.k1(0) * sqrtf(sliding - full_lambda * dt * dt);
+				       + parameters.k1(0) * sqrtf(sliding - full_lambda * dt * dt);
 	const Vector3f torque = rate_control.update(Vector3f(), Vector3f(sliding, 0.f, 0.f), Vector3f(), dt, false);
 	astsmc_status_s status{};
 	rate_control.getAstsmcStatus(status);
@@ -1943,6 +1943,7 @@ TEST(RateControlTest, ImplicitSuperTwistingRecoversStaleWrongDirectionState)
 			break;
 		}
 	}
+
 	astsmc_safety_status_s after{};
 	rate_control.getAstsmcSafetyStatus(after);
 
@@ -2075,7 +2076,7 @@ TEST(RateControlTest, ImplicitSuperTwistingGroundContainmentOverridesInvalidTimi
 	ASSERT_NE(airborne_status.integral_state[0], 0.f);
 
 	const Vector3f contained = rate_control.update(Vector3f(), Vector3f(1.f, 0.f, 0.f), Vector3f(), 0.01f,
-				  false, 0.01f, true);
+				   false, 0.01f, true);
 	astsmc_safety_status_s contained_safety_status{};
 	astsmc_status_s contained_status{};
 	rate_control.getAstsmcSafetyStatus(contained_safety_status);
@@ -2876,9 +2877,9 @@ TEST(RateControlTest, ImplicitSuperTwistingMeasuredRollPitchAuthorityImprovesLar
 
 	for (int axis : {0, 1}) {
 		const UnderAuthorityTrackingMetrics previous = simulateRealRollPitchUnderAuthority(
-				axis, previous_effectiveness[axis], 3.f, 0.2f, 0.75f, 0.1f, identified_effectiveness[axis]);
+					axis, previous_effectiveness[axis], 3.f, 0.2f, 0.75f, 0.1f, identified_effectiveness[axis]);
 		const UnderAuthorityTrackingMetrics candidate = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 3.f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
+					axis, identified_effectiveness[axis], 3.f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
 
 		EXPECT_LT(candidate.absolute_error_integral, 0.9f * previous.absolute_error_integral);
 		EXPECT_LE(candidate.peak_absolute_error, previous.peak_absolute_error + 1e-5f);
@@ -2897,10 +2898,10 @@ TEST(RateControlTest, ImplicitSuperTwistingRollPitchRecoveryAuthorityImprovesLar
 
 	for (int axis : {0, 1}) {
 		const UnderAuthorityTrackingMetrics previous = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
+					axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
 		const UnderAuthorityTrackingMetrics candidate = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f,
-				identified_effectiveness[axis], 0.1f);
+					axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f,
+					identified_effectiveness[axis], 0.1f);
 
 		EXPECT_LT(candidate.absolute_error_integral, previous.absolute_error_integral);
 		EXPECT_LE(candidate.peak_absolute_error, previous.peak_absolute_error + 0.002f);
@@ -2965,11 +2966,11 @@ TEST(RateControlTest, ImplicitSuperTwistingLargeErrorK1BoostImprovesRecoveryWith
 
 	for (int axis : {0, 1}) {
 		const UnderAuthorityTrackingMetrics previous = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f,
-				identified_effectiveness[axis], 0.1f, 0.f);
+					axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f,
+					identified_effectiveness[axis], 0.1f, 0.f);
 		const UnderAuthorityTrackingMetrics candidate = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f,
-				identified_effectiveness[axis], 0.1f, 1.5f);
+					axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f,
+					identified_effectiveness[axis], 0.1f, 1.5f);
 
 		EXPECT_LT(candidate.absolute_error_integral, previous.absolute_error_integral);
 		EXPECT_LE(candidate.peak_absolute_error, previous.peak_absolute_error + 0.002f);
@@ -3026,9 +3027,9 @@ TEST(RateControlTest, ImplicitSuperTwistingHigherRollPitchK1ImprovesLargeCommand
 
 	for (int axis : {0, 1}) {
 		const UnderAuthorityTrackingMetrics previous = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 3.f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
+					axis, identified_effectiveness[axis], 3.f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
 		const UnderAuthorityTrackingMetrics candidate = simulateRealRollPitchUnderAuthority(
-				axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
+					axis, identified_effectiveness[axis], 4.5f, 0.2f, 0.5f, 0.1f, identified_effectiveness[axis]);
 
 		EXPECT_LT(candidate.absolute_error_integral, 0.92f * previous.absolute_error_integral);
 		EXPECT_LE(candidate.peak_absolute_error, previous.peak_absolute_error + 0.002f);
@@ -3409,8 +3410,8 @@ TEST(RateControlTest, ImplicitSuperTwistingSelectiveReleaseCompletesAfterTrigger
 		if (triggered && !safety.selective_release_active[0]) {
 			EXPECT_EQ(safety.selective_release_count[0], trigger_count);
 			EXPECT_LT(fabsf(status.integral_state[0] - safety.trim_state[0]), 0.02f)
-				<< "trigger_distance=" << trigger_distance << " q=" << status.integral_state[0]
-				<< " trim=" << safety.trim_state[0] << " sample=" << sample;
+					<< "trigger_distance=" << trigger_distance << " q=" << status.integral_state[0]
+					<< " trim=" << safety.trim_state[0] << " sample=" << sample;
 			EXPECT_EQ(safety.state_recovery_count[0], 0u);
 			EXPECT_FALSE(safety.runtime_fault_latched);
 			return;
@@ -4034,9 +4035,9 @@ TEST(RateControlTest, ImplicitSuperTwistingAllocationLossConditioningLimitsRetai
 		previous_conditioned_torque = conditioned.update(conditioned_rate, rate_setpoint, Vector3f(), dt, false, dt);
 
 		const float baseline_applied_roll = command_active ?
-				math::constrain(previous_baseline_torque(0), -0.08f, 0.08f) : previous_baseline_torque(0);
+						    math::constrain(previous_baseline_torque(0), -0.08f, 0.08f) : previous_baseline_torque(0);
 		const float conditioned_applied_roll = command_active ?
-				math::constrain(previous_conditioned_torque(0), -0.08f, 0.08f) : previous_conditioned_torque(0);
+						       math::constrain(previous_conditioned_torque(0), -0.08f, 0.08f) : previous_conditioned_torque(0);
 		baseline_rate(0) += parameters.control_effectiveness(0) / parameters.inertia(0) * baseline_applied_roll * dt;
 		conditioned_rate(0) += parameters.control_effectiveness(0) / parameters.inertia(0) * conditioned_applied_roll * dt;
 		baseline_rate(1) += parameters.control_effectiveness(1) / parameters.inertia(1) * previous_baseline_torque(1) * dt;
@@ -4052,9 +4053,9 @@ TEST(RateControlTest, ImplicitSuperTwistingAllocationLossConditioningLimitsRetai
 			baseline.getAstsmcStatus(baseline_status);
 			conditioned.getAstsmcStatus(conditioned_status);
 			maximum_baseline_integral_state = math::max(maximum_baseline_integral_state,
-					fabsf(baseline_status.integral_state[0]));
+							  fabsf(baseline_status.integral_state[0]));
 			maximum_conditioned_integral_state = math::max(maximum_conditioned_integral_state,
-					fabsf(conditioned_status.integral_state[0]));
+							     fabsf(conditioned_status.integral_state[0]));
 		}
 
 		if (sample == 874) {

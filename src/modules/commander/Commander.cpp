@@ -677,8 +677,8 @@ transition_result_t Commander::arm(arm_disarm_reason_t calling_reason, bool run_
 	if (_astsmc_runtime_fault_latch.blocksArming(run_preflight_checks)) {
 		mavlink_log_critical(&_mavlink_log_pub, "Arming denied: ASTSMC runtime fault requires reboot\t");
 		events::send<uint32_t>(events::ID("commander_arm_denied_astsmc_runtime_fault"),
-			{events::Log::Critical, events::LogInternal::Info},
-			"Arming denied: ASTSMC runtime fault {1}, reboot required", _astsmc_runtime_fault_latch.reason());
+		{events::Log::Critical, events::LogInternal::Info},
+		"Arming denied: ASTSMC runtime fault {1}, reboot required", _astsmc_runtime_fault_latch.reason());
 		tune_negative(true);
 		return TRANSITION_DENIED;
 	}

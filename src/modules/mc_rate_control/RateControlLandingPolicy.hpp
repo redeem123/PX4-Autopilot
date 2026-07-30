@@ -48,14 +48,14 @@ constexpr bool rateControlLowThrottleReleaseConfirmed(uint64_t now, uint64_t no_
 }
 
 constexpr bool rateControlReleaseEvidence(bool armed, bool landed, bool maybe_landed, bool ground_contact,
-			bool has_low_throttle, bool allow_low_throttle_release)
+		bool has_low_throttle, bool allow_low_throttle_release)
 {
 	return armed && !landed && !maybe_landed && !ground_contact
 	       && (!has_low_throttle || allow_low_throttle_release);
 }
 
 constexpr bool rateControlGroundContained(int controller_type, bool armed, bool released_since_arming, bool landed,
-			bool maybe_landed, bool ground_contact, bool has_low_throttle)
+		bool maybe_landed, bool ground_contact, bool has_low_throttle)
 {
 	return controller_type == 3 && armed && !landed && has_low_throttle
 	       && (!released_since_arming || (maybe_landed && ground_contact));

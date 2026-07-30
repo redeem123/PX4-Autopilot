@@ -507,8 +507,8 @@ public:
 	static float variationRegularizedAppliedTorque(float desired_torque, float previous_torque,
 			float residual_authority, float variation_weight);
 	static float scheduledAstsmcK1(float configured_k1, float sliding, float quiet_error_threshold,
-			bool schedule_enabled, bool deep_quiet_enabled = false,
-			float recovery_boost = 0.f, float recovery_error_threshold = 0.f);
+				       bool schedule_enabled, bool deep_quiet_enabled = false,
+				       float recovery_boost = 0.f, float recovery_error_threshold = 0.f);
 	static float astsmcRollPitchResidualAuthority(float base_authority, float extension,
 			float sliding, float quiet_error_threshold);
 

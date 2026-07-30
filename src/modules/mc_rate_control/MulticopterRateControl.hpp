@@ -77,7 +77,7 @@ public:
 	{
 		return controller_type != 3
 		       || (ablation_mask & RateControl::astsmcAblationBit(
-			       RateControl::AstsmcAblation::EnableCommonYawTorqueLpf)) != 0;
+				   RateControl::AstsmcAblation::EnableCommonYawTorqueLpf)) != 0;
 	}
 
 	MulticopterRateControl(bool vtol = false);

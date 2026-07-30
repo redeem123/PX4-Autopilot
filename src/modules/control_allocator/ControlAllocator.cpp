@@ -448,6 +448,7 @@ ControlAllocator::Run()
 			    == ControlAllocation::AllocationPolicy::ROLL_PITCH_HEADROOM) {
 				_applied_allocation_policy = vehicle_torque_setpoint_s::ALLOCATION_POLICY_ROLL_PITCH_HEADROOM;
 			}
+
 			_actuator_effectiveness->allocateAuxilaryControls(dt, i, _control_allocation[i]->_actuator_sp); //flaps and spoilers
 			_actuator_effectiveness->updateSetpoint(c[i], i, _control_allocation[i]->_actuator_sp,
 								_control_allocation[i]->getActuatorMin(), _control_allocation[i]->getActuatorMax());

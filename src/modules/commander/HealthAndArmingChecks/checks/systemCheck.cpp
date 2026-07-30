@@ -55,8 +55,8 @@ void SystemChecks::checkAndReport(const Context &context, Report &reporter)
 		 * Review the log and reboot before another test.
 		 */
 		reporter.armingCheckFailure<uint32_t>(NavModes::All, health_component_t::rate_controller,
-				events::ID("check_system_ast_runtime_fault"), events::Log::Error,
-				"ASTSMC runtime fault {1}, reboot required", _astsmc_runtime_fault_reason);
+						      events::ID("check_system_ast_runtime_fault"), events::Log::Error,
+						      "ASTSMC runtime fault {1}, reboot required", _astsmc_runtime_fault_reason);
 	}
 
 	if (!context.isArmed() && _param_mc_rate_ctrl_t.get() == 2) {

@@ -465,7 +465,7 @@ void RateControl::setAstsmcAllocatorFeedback(const AstsmcAllocatorFeedback &feed
 	}
 
 	_astsmc_yaw_residual_authority_effective = math::constrain(
-			_astsmc_yaw_residual_authority_effective, base_authority, maximum_authority);
+				_astsmc_yaw_residual_authority_effective, base_authority, maximum_authority);
 }
 
 bool RateControl::setControllerType(int type)
@@ -564,26 +564,26 @@ bool RateControl::setAstsmcParameters(const Vector3f &inertia, const Vector3f &c
 			   && inRange(reference_feedforward_rp, 0.f, 1.f)
 			   && inRange(gyro_compensation, 0.f, 1.f)
 			   && inRange(dt_min, 0.000125f, 0.02f)
-				   && inRange(dt_max, 0.0005f, 0.02f)
-				   && dt_min <= dt_max
-				   && inRange(recovery_error_threshold, 0.05f, 5.f)
-				   && inRange(quiet_k1_error_threshold, 0.05f, recovery_error_threshold)
-				   && inRange(selective_release_error_threshold, 0.05f, recovery_error_threshold)
-				   && inRange(selective_release_state_rate, 0.f, 100.f)
-				   && inRange(trim_command_threshold, 0.02f, 0.5f)
-				   && inRange(trim_error_threshold, 0.02f, 0.5f)
-				   && inRange(trim_acceleration_threshold, 0.1f, 10.f)
-				   && inRange(trim_confidence_time, 0.1f, 5.f)
-				   && inRange(trim_time_constant, 1.f, 100.f)
-				   && inRange(roll_pitch_residual_extension, 0.f, 1.f)
-				   && residual_torque_limit(0) + roll_pitch_residual_extension <= torque_limit(0)
-				   && residual_torque_limit(1) + roll_pitch_residual_extension <= torque_limit(1)
-				   && inRange(roll_pitch_k1_recovery_boost, 0.f, 10.f)
-				   && (roll_pitch_k1_recovery_boost <= FLT_EPSILON
-				       || quiet_k1_error_threshold < recovery_error_threshold)
-				   && inRange(yaw_residual_extension, 0.f, 1.f)
-				   && residual_torque_limit(2) + yaw_residual_extension <= torque_limit(2)
-				   && (ablation_mask & ~ASTSMC_ABLATION_KNOWN_MASK) == 0;
+			   && inRange(dt_max, 0.0005f, 0.02f)
+			   && dt_min <= dt_max
+			   && inRange(recovery_error_threshold, 0.05f, 5.f)
+			   && inRange(quiet_k1_error_threshold, 0.05f, recovery_error_threshold)
+			   && inRange(selective_release_error_threshold, 0.05f, recovery_error_threshold)
+			   && inRange(selective_release_state_rate, 0.f, 100.f)
+			   && inRange(trim_command_threshold, 0.02f, 0.5f)
+			   && inRange(trim_error_threshold, 0.02f, 0.5f)
+			   && inRange(trim_acceleration_threshold, 0.1f, 10.f)
+			   && inRange(trim_confidence_time, 0.1f, 5.f)
+			   && inRange(trim_time_constant, 1.f, 100.f)
+			   && inRange(roll_pitch_residual_extension, 0.f, 1.f)
+			   && residual_torque_limit(0) + roll_pitch_residual_extension <= torque_limit(0)
+			   && residual_torque_limit(1) + roll_pitch_residual_extension <= torque_limit(1)
+			   && inRange(roll_pitch_k1_recovery_boost, 0.f, 10.f)
+			   && (roll_pitch_k1_recovery_boost <= FLT_EPSILON
+			       || quiet_k1_error_threshold < recovery_error_threshold)
+			   && inRange(yaw_residual_extension, 0.f, 1.f)
+			   && residual_torque_limit(2) + yaw_residual_extension <= torque_limit(2)
+			   && (ablation_mask & ~ASTSMC_ABLATION_KNOWN_MASK) == 0;
 
 	if (!valid) {
 		return false;
@@ -653,8 +653,8 @@ bool RateControl::setAstsmcParameters(const Vector3f &inertia, const Vector3f &c
 	_astsmc_yaw_residual_extension = yaw_residual_extension;
 	_astsmc_ablation_mask = ablation_mask;
 	_astsmc_yaw_residual_authority_effective = math::constrain(
-			_astsmc_yaw_residual_authority_effective, residual_torque_limit(2),
-			residual_torque_limit(2) + yaw_residual_extension);
+				_astsmc_yaw_residual_authority_effective, residual_torque_limit(2),
+				residual_torque_limit(2) + yaw_residual_extension);
 
 	for (int axis = 0; axis < 3; axis++) {
 		_astsmc_reference[axis].setMaxAccel(reference_acceleration_limit(axis));
@@ -1208,8 +1208,8 @@ RateControl::AstsmcScalarStep RateControl::implicitSuperTwistingStep(float slidi
 }
 
 float RateControl::scheduledAstsmcK1(float configured_k1, float sliding, float quiet_error_threshold,
-		bool schedule_enabled, bool deep_quiet_enabled, float recovery_boost,
-		float recovery_error_threshold)
+				     bool schedule_enabled, bool deep_quiet_enabled, float recovery_boost,
+				     float recovery_error_threshold)
 {
 	float scheduled_k1 = configured_k1;
 
@@ -1225,23 +1225,23 @@ float RateControl::scheduledAstsmcK1(float configured_k1, float sliding, float q
 
 		if (normalized_error > quiet_plateau_ratio) {
 			const float k1_blend = math::constrain(
-					(normalized_error - quiet_plateau_ratio) / (1.f - quiet_plateau_ratio), 0.f, 1.f);
+						       (normalized_error - quiet_plateau_ratio) / (1.f - quiet_plateau_ratio), 0.f, 1.f);
 			scheduled_k1 = quiet_k1 + k1_blend * (configured_k1 - quiet_k1);
 		}
 
 		if (deep_quiet_enabled && normalized_error < deep_quiet_exit_ratio) {
 			const float deep_quiet_k1 = deep_quiet_k1_ratio * configured_k1;
 			const float quiet_blend = math::constrain(
-					(normalized_error - deep_quiet_plateau_ratio)
-					/ (deep_quiet_exit_ratio - deep_quiet_plateau_ratio), 0.f, 1.f);
+							  (normalized_error - deep_quiet_plateau_ratio)
+							  / (deep_quiet_exit_ratio - deep_quiet_plateau_ratio), 0.f, 1.f);
 			scheduled_k1 = deep_quiet_k1 + quiet_blend * (quiet_k1 - deep_quiet_k1);
 		}
 	}
 
 	if (recovery_boost > FLT_EPSILON && recovery_error_threshold > quiet_error_threshold) {
 		const float recovery_blend = math::constrain(
-				(fabsf(sliding) - quiet_error_threshold)
-				/ (recovery_error_threshold - quiet_error_threshold), 0.f, 1.f);
+						     (fabsf(sliding) - quiet_error_threshold)
+						     / (recovery_error_threshold - quiet_error_threshold), 0.f, 1.f);
 		scheduled_k1 += recovery_blend * recovery_boost;
 	}
 
@@ -1267,7 +1267,7 @@ float RateControl::variationRegularizedAppliedTorque(float desired_torque, float
 	}
 
 	const float variation_release = math::constrain(
-			fabsf(desired_torque - previous_torque) / residual_authority, 0.f, 1.f);
+						fabsf(desired_torque - previous_torque) / residual_authority, 0.f, 1.f);
 	const float effective_weight = variation_weight * (1.f - variation_release) * (1.f - variation_release);
 	return (desired_torque + effective_weight * previous_torque) / (1.f + effective_weight);
 }
@@ -1305,7 +1305,7 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 	_astsmc_allocator_conditioning_active.zero();
 
 	_astsmc_max_airborne_dt = math::max(_astsmc_max_airborne_dt,
-				 PX4_ISFINITE(_astsmc_raw_dt) ? _astsmc_raw_dt : 0.f);
+					    PX4_ISFINITE(_astsmc_raw_dt) ? _astsmc_raw_dt : 0.f);
 
 	if (!_astsmc_dt_valid) {
 		_astsmc_invalid_dt_hold_count++;
@@ -1334,13 +1334,13 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 		constexpr float release_time = 1.f;
 		const float base_authority = _astsmc_residual_torque_limit(2);
 		const float maximum_authority = math::min(_astsmc_torque_limit(2),
-					 _astsmc_residual_torque_limit(2) + _astsmc_yaw_residual_extension);
+						_astsmc_residual_torque_limit(2) + _astsmc_yaw_residual_extension);
 		_astsmc_yaw_authority_healthy_dwell += dt;
 
 		if (_astsmc_yaw_authority_healthy_dwell + FLT_EPSILON >= healthy_dwell_time) {
 			const float release_rate = (maximum_authority - base_authority) / release_time;
 			_astsmc_yaw_residual_authority_effective = math::min(
-					_astsmc_yaw_residual_authority_effective + release_rate * dt, maximum_authority);
+						_astsmc_yaw_residual_authority_effective + release_rate * dt, maximum_authority);
 		}
 
 		_astsmc_yaw_authority_release_active =
@@ -1422,9 +1422,9 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 		}
 
 		const float residual_authority = axis == 2 ? _astsmc_yaw_residual_authority_effective
-					 : astsmcRollPitchResidualAuthority(_astsmc_residual_torque_limit(axis),
-						 _astsmc_roll_pitch_residual_extension, _astsmc_surface(axis),
-						 _astsmc_quiet_k1_error_threshold);
+						 : astsmcRollPitchResidualAuthority(_astsmc_residual_torque_limit(axis),
+								 _astsmc_roll_pitch_residual_extension, _astsmc_surface(axis),
+								 _astsmc_quiet_k1_error_threshold);
 		const float nominal_torque_limit = _astsmc_torque_limit(axis) - _astsmc_residual_torque_limit(axis);
 		const float gyro = PX4_ISFINITE(gyro_compensation(axis)) ? gyro_compensation(axis) : 0.f;
 		const float reference_feedforward = _astsmc_reference_feedforward
@@ -1455,23 +1455,24 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 
 		if (seed_pending) {
 			const AstsmcScalarStep zero_state_step = implicitSuperTwistingStep(sliding, 0.f, reaching_k1,
-								 _astsmc_k2(axis), reaching_limit, dt);
+					_astsmc_k2(axis), reaching_limit, dt);
 			const float seeded_residual_torque = math::constrain(
-							_astsmc_seed_torque(axis) - nominal_torque_limited,
-							-residual_authority,
-							residual_authority);
+					_astsmc_seed_torque(axis) - nominal_torque_limited,
+					-residual_authority,
+					residual_authority);
 			const float seeded_reaching_input = control_gain * seeded_residual_torque;
 			_astsmc_integral_state(axis) = seeded_reaching_input - zero_state_step.reaching_input_raw;
 		}
 
 		AstsmcScalarStep implicit_step = implicitSuperTwistingStep(sliding, _astsmc_integral_state(axis),
-							       reaching_k1, _astsmc_k2(axis), reaching_limit, dt);
+						 reaching_k1, _astsmc_k2(axis), reaching_limit, dt);
 		const AstsmcScalarStep zero_state_step = implicitSuperTwistingStep(sliding, 0.f, reaching_k1,
-								 _astsmc_k2(axis), reaching_limit, dt);
+				_astsmc_k2(axis), reaching_limit, dt);
 		const AstsmcScalarStep trim_state_step = implicitSuperTwistingStep(sliding, _astsmc_trim_state(axis),
-								 reaching_k1, _astsmc_k2(axis), reaching_limit, dt);
+				reaching_k1, _astsmc_k2(axis), reaching_limit, dt);
 		const bool retained_state_wrong_direction = sliding * implicit_step.reaching_input_limited < -FLT_EPSILON;
 		const bool trim_state_corrective = sliding * trim_state_step.reaching_input_limited > FLT_EPSILON;
+
 		if (selective_release_enabled && axis < 2 && !_astsmc_selective_release_active(axis)
 		    && fabsf(_astsmc_rate_sp_raw(axis)) > _astsmc_trim_command_threshold) {
 			_astsmc_selective_release_completed(axis) = false;
@@ -1495,8 +1496,8 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 		if (selective_release_enabled && _astsmc_selective_release_active(axis)) {
 			const float release_delta = _astsmc_selective_release_state_rate * dt;
 			_astsmc_integral_state(axis) = math::constrain(_astsmc_trim_state(axis),
-							       _astsmc_integral_state(axis) - release_delta,
-							       _astsmc_integral_state(axis) + release_delta);
+						       _astsmc_integral_state(axis) - release_delta,
+						       _astsmc_integral_state(axis) + release_delta);
 			// The trim-state step was already verified corrective at episode entry. Use it
 			// immediately while the retained state moves to trim at the bounded release rate.
 			implicit_step = trim_state_step;
@@ -1554,8 +1555,8 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 		const float admissible_lower = math::max(applied_lower, residual_lower);
 		const float admissible_upper = math::min(applied_upper, residual_upper);
 		const float regularized_applied_torque = variationRegularizedAppliedTorque(
-				desired_applied_torque, _astsmc_actuator_state(axis),
-				residual_authority, _astsmc_variation_weight(axis));
+					desired_applied_torque, _astsmc_actuator_state(axis),
+					residual_authority, _astsmc_variation_weight(axis));
 		float applied_torque_target;
 
 		if (admissible_lower <= admissible_upper) {
@@ -1606,8 +1607,8 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 			constexpr float quiet_anchor_k2_fraction = 0.5f;
 			const float quiet_anchor_delta = quiet_anchor_k2_fraction * _astsmc_k2(axis) * dt;
 			integral_state_next = math::constrain(_astsmc_trim_state(axis),
-					      _astsmc_integral_state(axis) - quiet_anchor_delta,
-					      _astsmc_integral_state(axis) + quiet_anchor_delta);
+							      _astsmc_integral_state(axis) - quiet_anchor_delta,
+							      _astsmc_integral_state(axis) + quiet_anchor_delta);
 
 		} else if (!_astsmc_selective_release_active(axis)) {
 			if (fabsf(state_difference) > conditioning_width) {
@@ -1647,7 +1648,7 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 		if (!landed && PX4_ISFINITE(integral_state_next)) {
 			_astsmc_integral_state(axis) = _astsmc_selective_release_active(axis)
 						       ? math::constrain(_astsmc_trim_state(axis),
-								 _astsmc_integral_state(axis), integral_state_next)
+								       _astsmc_integral_state(axis), integral_state_next)
 						       : integral_state_next;
 		}
 
@@ -1670,11 +1671,11 @@ Vector3f RateControl::updateImplicitSuperTwisting(const Vector3f &rate, const Ve
 
 			if (trim_neutral_enter) {
 				_astsmc_trim_confidence(axis) = math::min(_astsmc_trim_confidence(axis) + dt,
-							      _astsmc_trim_confidence_time);
+								_astsmc_trim_confidence_time);
 
 			} else if (trim_outside_exit) {
 				_astsmc_trim_confidence(axis) = math::max(_astsmc_trim_confidence(axis)
-							      - trim_confidence_decay_rate * dt, 0.f);
+								- trim_confidence_decay_rate * dt, 0.f);
 			}
 
 			if (!_astsmc_trim_valid(axis)
@@ -1834,10 +1835,10 @@ void RateControl::getAstsmcStatus(astsmc_status_s &astsmc_status) const
 		astsmc_status.residual_torque_raw[axis] = _astsmc_residual_torque_raw(axis);
 		astsmc_status.residual_torque_limited[axis] = _astsmc_residual_torque_limited(axis);
 		astsmc_status.residual_authority[axis] = axis == 2 ? _astsmc_yaw_residual_authority_effective
-						       : astsmcRollPitchResidualAuthority(
-							       _astsmc_residual_torque_limit(axis),
-							       _astsmc_roll_pitch_residual_extension,
-							       _astsmc_surface(axis), _astsmc_quiet_k1_error_threshold);
+				: astsmcRollPitchResidualAuthority(
+					_astsmc_residual_torque_limit(axis),
+					_astsmc_roll_pitch_residual_extension,
+					_astsmc_surface(axis), _astsmc_quiet_k1_error_threshold);
 		astsmc_status.actuator_time_constant[axis] = _astsmc_actuator_time_constant(axis);
 		astsmc_status.torque_slew_rate[axis] = _astsmc_torque_slew_rate(axis);
 		astsmc_status.variation_weight[axis] = _astsmc_variation_weight(axis);

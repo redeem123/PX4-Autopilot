@@ -214,13 +214,13 @@ MulticopterRateControl::parameters_updated()
 							     Vector3f(_param_mc_ast_tres_roll.get(), _param_mc_ast_tres_pitch.get(),
 									     _param_mc_ast_tres_yaw.get()),
 							     Vector3f(_param_mc_ast_tau_roll.get(), _param_mc_ast_tau_pitch.get(),
-								     _param_mc_ast_tau_yaw.get()),
+									     _param_mc_ast_tau_yaw.get()),
 							     Vector3f(_param_mc_ast_slew_roll.get(), _param_mc_ast_slew_pitch.get(),
-								     _param_mc_ast_slew_yaw.get()),
+									     _param_mc_ast_slew_yaw.get()),
 							     Vector3f(_param_mc_ast_du_roll.get(), _param_mc_ast_du_pitch.get(),
-								     _param_mc_ast_du_yaw.get()),
+									     _param_mc_ast_du_yaw.get()),
 							     Vector3f(_param_mc_ast_sbd_roll.get(), _param_mc_ast_sbd_pitch.get(),
-								     _param_mc_ast_sbd_yaw.get()),
+									     _param_mc_ast_sbd_yaw.get()),
 							     _param_mc_ast_tracking_blend.get(), _param_mc_ast_rff.get(),
 							     _param_mc_ast_rff_rp.get(), _param_mc_ast_gyro.get(),
 							     _param_mc_ast_dt_min.get(), _param_mc_ast_dt_max.get(),
@@ -336,7 +336,7 @@ void MulticopterRateControl::updateModelBasedSmcPaperState(uint64_t current_samp
 }
 
 RateControl::AstsmcAllocatorFeedback MulticopterRateControl::updateAstsmcAllocatorFeedback(
-		uint64_t current_sample, bool eligible, bool new_status)
+	uint64_t current_sample, bool eligible, bool new_status)
 {
 	RateControl::AstsmcAllocatorFeedback feedback{};
 
@@ -493,7 +493,7 @@ MulticopterRateControl::Run()
 				}
 
 				if (rateControlReleaseEvidence(_vehicle_control_mode.flag_armed, _landed, _maybe_landed,
-							_ground_contact, _has_low_throttle, false)) {
+							       _ground_contact, _has_low_throttle, false)) {
 					_astsmc_released_since_arming = true;
 				}
 			}
@@ -504,7 +504,7 @@ MulticopterRateControl::Run()
 					now, _astsmc_no_ground_contact_since, astsmc_low_throttle_release_delay);
 
 		if (rateControlReleaseEvidence(_vehicle_control_mode.flag_armed, _landed, _maybe_landed,
-					_ground_contact, _has_low_throttle, low_throttle_release_confirmed)) {
+					       _ground_contact, _has_low_throttle, low_throttle_release_confirmed)) {
 			_astsmc_released_since_arming = true;
 		}
 
@@ -585,18 +585,18 @@ MulticopterRateControl::Run()
 			// run rate controller
 			const bool controller_landed = rateControlLanded(_rate_control.getControllerType(), _landed, _maybe_landed);
 			const bool ground_containment = rateControlGroundContained(_rate_control.getControllerType(),
-							      _vehicle_control_mode.flag_armed, _astsmc_released_since_arming, _landed,
-							      _maybe_landed, _ground_contact, _has_low_throttle);
+							_vehicle_control_mode.flag_armed, _astsmc_released_since_arming, _landed,
+							_maybe_landed, _ground_contact, _has_low_throttle);
 			const bool allocator_feedback_eligible = _rate_control.getControllerType() == 3
 					&& _vehicle_control_mode.flag_armed && !controller_landed && !ground_containment;
 			_rate_control.setAstsmcAllocatorFeedback(updateAstsmcAllocatorFeedback(
 						angular_velocity.timestamp_sample, allocator_feedback_eligible, new_allocator_status));
 			Vector3f torque_setpoint = _rate_control.update(rates, _rates_setpoint, angular_accel, controller_dt,
-							 controller_landed, raw_dt, ground_containment);
+						   controller_landed, raw_dt, ground_containment);
 
 			// Type 3 conditions its state on the command limit and normally bypasses the unobserved post-controller filter.
 			const bool use_common_yaw_filter = useCommonYawTorqueFilter(
-							   _rate_control.getControllerType(), _rate_control.astsmcAblationMask());
+					_rate_control.getControllerType(), _rate_control.astsmcAblationMask());
 
 			if (use_common_yaw_filter) {
 				torque_setpoint(2) = _output_lpf_yaw.update(torque_setpoint(2), dt);
@@ -615,7 +615,7 @@ MulticopterRateControl::Run()
 			vehicle_torque_setpoint.xyz[2] = PX4_ISFINITE(torque_setpoint(2)) ? torque_setpoint(2) : 0.f;
 
 			const bool headroom_requested = _rate_control.getControllerType() == 3 && _astsmc_configuration_valid
-					&& _param_mc_ast_roll_pitch_airmode.get() && allocator_feedback_eligible;
+							&& _param_mc_ast_roll_pitch_airmode.get() && allocator_feedback_eligible;
 
 			if (headroom_requested) {
 				vehicle_torque_setpoint.allocation_policy =
@@ -685,20 +685,20 @@ MulticopterRateControl::Run()
 				if (axis < 2 && astsmc_safety_status.selective_release_count[axis]
 				    > _astsmc_reported_selective_release_count[axis]) {
 					events::send<uint8_t, float, float, float>(events::ID("mc_rate_control_astsmc_selective_release"),
-						{events::Log::Info, events::LogInternal::Info},
-						"ASTSMC selective release axis {1}: s={2:.2}, q={3:.2}, trim={4:.2}",
-						static_cast<uint8_t>(axis), astsmc_safety_status.selective_trigger_sliding[axis],
-						astsmc_safety_status.selective_trigger_state[axis],
-						astsmc_safety_status.selective_trigger_trim[axis]);
+					{events::Log::Info, events::LogInternal::Info},
+					"ASTSMC selective release axis {1}: s={2:.2}, q={3:.2}, trim={4:.2}",
+					static_cast<uint8_t>(axis), astsmc_safety_status.selective_trigger_sliding[axis],
+					astsmc_safety_status.selective_trigger_state[axis],
+					astsmc_safety_status.selective_trigger_trim[axis]);
 					_astsmc_reported_selective_release_count[axis] = astsmc_safety_status.selective_release_count[axis];
 				}
 
 				if (astsmc_safety_status.state_recovery_count[axis] > _astsmc_reported_recovery_count[axis]) {
 					events::send<uint8_t, float, float, float>(events::ID("mc_rate_control_astsmc_state_recovery"),
-						{events::Log::Critical, events::LogInternal::Warning},
-						"ASTSMC state recovery on axis {1}: s={2:.2}, q={3:.2}, r={4:.2}",
-						static_cast<uint8_t>(axis), astsmc_safety_status.recovery_trigger_sliding[axis],
-						astsmc_safety_status.recovery_trigger_state[axis], astsmc_safety_status.recovery_trigger_reaching[axis]);
+					{events::Log::Critical, events::LogInternal::Warning},
+					"ASTSMC state recovery on axis {1}: s={2:.2}, q={3:.2}, r={4:.2}",
+					static_cast<uint8_t>(axis), astsmc_safety_status.recovery_trigger_sliding[axis],
+					astsmc_safety_status.recovery_trigger_state[axis], astsmc_safety_status.recovery_trigger_reaching[axis]);
 					_astsmc_reported_recovery_count[axis] = astsmc_safety_status.state_recovery_count[axis];
 				}
 			}
@@ -707,10 +707,11 @@ MulticopterRateControl::Run()
 
 			if (new_fault_reasons != 0) {
 				events::send<uint32_t>(events::ID("mc_rate_control_astsmc_runtime_fault"),
-					{events::Log::Critical, events::LogInternal::Warning},
-					"ASTSMC runtime fault latched: {1}", new_fault_reasons);
+				{events::Log::Critical, events::LogInternal::Warning},
+				"ASTSMC runtime fault latched: {1}", new_fault_reasons);
 				_astsmc_reported_fault_reason |= new_fault_reasons;
 			}
+
 			astsmc_status.configuration_valid = astsmc_status.configuration_valid && _astsmc_configuration_valid;
 			astsmc_status.timestamp_sample = angular_velocity.timestamp_sample;
 			astsmc_status.timestamp = hrt_absolute_time();
@@ -743,14 +744,14 @@ MulticopterRateControl::Run()
 			astsmc_allocator_status.publication_age_s = _astsmc_allocator_publication_age_s;
 			astsmc_allocator_status.sample_age_s = _astsmc_allocator_sample_age_s;
 			astsmc_allocator_status.allocation_residual_norm = Vector3f(
-					_control_allocator_status.unallocated_torque).norm();
+						_control_allocator_status.unallocated_torque).norm();
 			const Vector2f requested_roll_pitch_torque = Vector2f(_control_allocator_status.allocated_torque)
 					+ Vector2f(_control_allocator_status.unallocated_torque);
 			const Vector2f allocated_roll_pitch_torque(_control_allocator_status.allocated_torque);
 			const float requested_roll_pitch_norm = _astsmc_allocator_feedback_usable
-					? requested_roll_pitch_torque.norm() : NAN;
+								? requested_roll_pitch_torque.norm() : NAN;
 			const float allocated_roll_pitch_norm = _astsmc_allocator_feedback_usable
-					? allocated_roll_pitch_torque.norm() : NAN;
+								? allocated_roll_pitch_torque.norm() : NAN;
 			astsmc_allocator_status.roll_pitch_torque_norm[0] = requested_roll_pitch_norm;
 			astsmc_allocator_status.roll_pitch_torque_norm[1] = allocated_roll_pitch_norm;
 			astsmc_allocator_status.roll_pitch_achieved_fraction = PX4_ISFINITE(requested_roll_pitch_norm)
@@ -758,9 +759,9 @@ MulticopterRateControl::Run()
 					   ? math::constrain(allocated_roll_pitch_norm / requested_roll_pitch_norm, 0.f, 1.f) : 1.f)
 					: NAN;
 			astsmc_allocator_status.requested_allocation_policy =
-					_control_allocator_status.requested_allocation_policy;
+				_control_allocator_status.requested_allocation_policy;
 			astsmc_allocator_status.applied_allocation_policy =
-					_control_allocator_status.applied_allocation_policy;
+				_control_allocator_status.applied_allocation_policy;
 			astsmc_allocator_status.yaw_residual_authority[0] = _rate_control.astsmcYawResidualAuthorityBase();
 			astsmc_allocator_status.yaw_residual_authority[1] = _rate_control.astsmcYawResidualAuthorityMaximum();
 			astsmc_allocator_status.yaw_residual_authority[2] = _rate_control.astsmcYawResidualAuthorityEffective();
@@ -772,12 +773,12 @@ MulticopterRateControl::Run()
 			astsmc_allocator_status.rejection_flags = _astsmc_allocator_rejection_flags;
 
 			const bool headroom_was_requested = astsmc_allocator_status.requested_allocation_policy
-					== control_allocator_status_s::ALLOCATION_POLICY_ROLL_PITCH_HEADROOM;
+							    == control_allocator_status_s::ALLOCATION_POLICY_ROLL_PITCH_HEADROOM;
 			const bool headroom_was_applied = astsmc_allocator_status.applied_allocation_policy
-					== control_allocator_status_s::ALLOCATION_POLICY_ROLL_PITCH_HEADROOM;
+							  == control_allocator_status_s::ALLOCATION_POLICY_ROLL_PITCH_HEADROOM;
 			const bool roll_pitch_miss = _astsmc_allocator_feedback_usable
-					&& (fabsf(_control_allocator_status.unallocated_torque[0]) >= 0.001f
-					    || fabsf(_control_allocator_status.unallocated_torque[1]) >= 0.001f);
+						     && (fabsf(_control_allocator_status.unallocated_torque[0]) >= 0.001f
+							 || fabsf(_control_allocator_status.unallocated_torque[1]) >= 0.001f);
 
 			if (roll_pitch_miss && !_astsmc_roll_pitch_miss_active) {
 				_astsmc_roll_pitch_miss_count++;
@@ -793,9 +794,9 @@ MulticopterRateControl::Run()
 			if (roll_pitch_miss && headroom_was_requested && !_astsmc_roll_pitch_miss_reported
 			    && astsmc_status.timestamp - _astsmc_roll_pitch_miss_started >= 250_ms) {
 				events::send<float, float>(events::ID("mc_rate_control_astsmc_roll_pitch_allocation_miss"),
-					{events::Log::Info, events::LogInternal::Info},
-					"ASTSMC roll/pitch allocation miss: requested={1:.2}, achieved={2:.2}",
-					requested_roll_pitch_norm, allocated_roll_pitch_norm);
+				{events::Log::Info, events::LogInternal::Info},
+				"ASTSMC roll/pitch allocation miss: requested={1:.2}, achieved={2:.2}",
+				requested_roll_pitch_norm, allocated_roll_pitch_norm);
 				_astsmc_roll_pitch_miss_reported = true;
 			}
 
