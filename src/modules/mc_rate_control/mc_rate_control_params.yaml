@@ -270,6 +270,28 @@ parameters:
         0: Unreviewed implicit super-twisting card
         1: Implicit super-twisting card reviewed
       default: 0
+    MC_AST_ABL:
+      description:
+        short: ASTSMC research ablation mask
+        long: |-
+          Logged research-only mechanism ablations. Zero preserves the native
+          Type-3 controller. Unknown bits invalidate the complete Type-3 card.
+          These bits cannot disable invalid-timing hold, finite configuration and
+          input checks, total-torque bounds, stale-state hard recovery and fault
+          latching, or ground containment.
+      type: int32
+      default: 0
+      min: 0
+      max: 127
+      reboot_required: true
+      bit:
+        0: Bypass realizable reference and gap recovery
+        1: Disable quiet and deep-quiet K1 scheduling
+        2: Disable trim learning
+        3: Disable quiet anchoring
+        4: Disable selective release
+        5: Disable allocator conditioning
+        6: Enable common yaw torque low-pass filter
     MC_MPC_J_R:
       description:
         short: Roll MPC inertia

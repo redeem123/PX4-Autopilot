@@ -53,6 +53,9 @@ MulticopterRateControl::MulticopterRateControl(bool vtol) :
 	_vehicle_torque_setpoint_pub(vtol ? ORB_ID(vehicle_torque_setpoint_virtual_mc) : ORB_ID(vehicle_torque_setpoint)),
 	_loop_perf(perf_alloc(PC_ELAPSED, MODULE_NAME": cycle"))
 {
+	_param_mc_ast_ablation_mask = param_find("MC_AST_ABL");
+	param_get(_param_mc_ast_ablation_mask, &_mc_ast_ablation_mask);
+
 	_vehicle_status.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 	_is_vtol = vtol;
 
@@ -231,7 +234,8 @@ MulticopterRateControl::parameters_updated()
 							     _param_mc_ast_trim_time_constant.get(),
 							     _param_mc_ast_roll_pitch_extension.get(),
 							     _param_mc_ast_roll_pitch_k1_recovery_boost.get(),
-							     _param_mc_ast_yaw_extension.get());
+							     _param_mc_ast_yaw_extension.get(),
+							     static_cast<uint32_t>(_mc_ast_ablation_mask));
 
 	resetAstsmcAllocatorFeedbackEpoch();
 	_astsmc_configuration_valid = astsmc_parameters_valid;
@@ -245,7 +249,8 @@ MulticopterRateControl::parameters_updated()
 		PX4_ERR("SMC configuration rejected; set MC_MSMC_CFG=1 after model review");
 
 	} else if (requested_controller == 3 && !_astsmc_configuration_valid) {
-		PX4_ERR("implicit super-twisting configuration rejected; review MC_AST_CFG, MC_AST_RP_AIR, battery scaling, and vehicle type");
+		PX4_ERR("implicit super-twisting configuration rejected; review MC_AST_CFG, MC_AST_ABL, "
+			"MC_AST_RP_AIR, battery scaling, and vehicle type");
 
 	} else if (!_rate_control.setControllerType(requested_controller)) {
 		PX4_ERR("rate controller selection rejected: %d", requested_controller);
@@ -426,6 +431,7 @@ MulticopterRateControl::Run()
 		_parameter_update_sub.copy(&param_update);
 
 		updateParams();
+		param_get(_param_mc_ast_ablation_mask, &_mc_ast_ablation_mask);
 		parameters_updated();
 	}
 
@@ -588,12 +594,15 @@ MulticopterRateControl::Run()
 			Vector3f torque_setpoint = _rate_control.update(rates, _rates_setpoint, angular_accel, controller_dt,
 							 controller_landed, raw_dt, ground_containment);
 
-			// Type 3 conditions its state on the command limit and must not have an unobserved post-controller filter.
-			if (_rate_control.getControllerType() == 3) {
-				_output_lpf_yaw.reset(torque_setpoint(2));
+			// Type 3 conditions its state on the command limit and normally bypasses the unobserved post-controller filter.
+			const bool use_common_yaw_filter = useCommonYawTorqueFilter(
+							   _rate_control.getControllerType(), _rate_control.astsmcAblationMask());
+
+			if (use_common_yaw_filter) {
+				torque_setpoint(2) = _output_lpf_yaw.update(torque_setpoint(2), dt);
 
 			} else {
-				torque_setpoint(2) = _output_lpf_yaw.update(torque_setpoint(2), dt);
+				_output_lpf_yaw.reset(torque_setpoint(2));
 			}
 
 			// publish thrust and torque setpoints

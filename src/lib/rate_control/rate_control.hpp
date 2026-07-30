@@ -89,6 +89,22 @@ public:
 	void setPositiveSaturationFlag(size_t axis, bool is_saturated);
 	void setNegativeSaturationFlag(size_t axis, bool is_saturated);
 
+	enum class AstsmcAblation : uint32_t {
+		BypassRealizableReference = 1u << 0,
+		DisableQuietK1Scheduling = 1u << 1,
+		DisableTrimLearning = 1u << 2,
+		DisableQuietAnchoring = 1u << 3,
+		DisableSelectiveRelease = 1u << 4,
+		DisableAllocatorConditioning = 1u << 5,
+		EnableCommonYawTorqueLpf = 1u << 6,
+	};
+
+	static constexpr uint32_t ASTSMC_ABLATION_KNOWN_MASK = (1u << 7) - 1u;
+	static constexpr uint32_t astsmcAblationBit(AstsmcAblation ablation)
+	{
+		return static_cast<uint32_t>(ablation);
+	}
+
 	struct AstsmcAllocatorFeedback {
 		matrix::Vector3f allocated_torque{};
 		matrix::Vector3f unallocated_torque{};
@@ -176,8 +192,14 @@ public:
 				 float trim_command_threshold, float trim_error_threshold,
 				 float trim_acceleration_threshold, float trim_confidence_time,
 				 float trim_time_constant, float roll_pitch_residual_extension,
-				 float roll_pitch_k1_recovery_boost, float yaw_residual_extension);
+				 float roll_pitch_k1_recovery_boost, float yaw_residual_extension,
+				 uint32_t ablation_mask);
 	bool astsmcParametersValid() const { return _astsmc_model_valid; }
+	uint32_t astsmcAblationMask() const { return _astsmc_ablation_mask; }
+	bool astsmcAblationEnabled(AstsmcAblation ablation) const
+	{
+		return (_astsmc_ablation_mask & static_cast<uint32_t>(ablation)) != 0;
+	}
 	void latchAstsmcRuntimeFault(uint32_t reason)
 	{
 		_astsmc_runtime_fault_latched = true;
@@ -552,6 +574,7 @@ private:
 	float _astsmc_roll_pitch_residual_extension{0.f};
 	float _astsmc_roll_pitch_k1_recovery_boost{0.f};
 	float _astsmc_yaw_residual_extension{0.f};
+	uint32_t _astsmc_ablation_mask{0};
 	float _astsmc_yaw_residual_authority_effective{0.05f};
 	float _astsmc_yaw_authority_healthy_dwell{0.f};
 	matrix::Vector3f _astsmc_allocator_allocated_torque;

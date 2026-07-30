@@ -73,6 +73,13 @@ class MulticopterRateControl : public ModuleBase, public ModuleParams, public px
 public:
 	static Descriptor desc;
 
+	static constexpr bool useCommonYawTorqueFilter(int controller_type, uint32_t ablation_mask)
+	{
+		return controller_type != 3
+		       || (ablation_mask & RateControl::astsmcAblationBit(
+			       RateControl::AstsmcAblation::EnableCommonYawTorqueLpf)) != 0;
+	}
+
 	MulticopterRateControl(bool vtol = false);
 	~MulticopterRateControl() override;
 
@@ -196,6 +203,9 @@ private:
 	float _control_energy[4] {};
 
 	AlphaFilter<float> _output_lpf_yaw;
+
+	param_t _param_mc_ast_ablation_mask{PARAM_INVALID};
+	int32_t _mc_ast_ablation_mask{0};
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::MC_ROLLRATE_P>) _param_mc_rollrate_p,
