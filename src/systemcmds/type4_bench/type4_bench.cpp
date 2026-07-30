@@ -33,6 +33,7 @@
 
 #include "type4_bench_platform.hpp"
 
+#include <Type4BenchAccounting.hpp>
 #include <Type4WeightedAllocator.hpp>
 
 #include <drivers/drv_hrt.h>
@@ -44,6 +45,7 @@
 #include <px4_platform_common/tasks.h>
 #include <px4_platform_common/time.h>
 #include <uORB/Subscription.hpp>
+#include <uORB/SubscriptionBlocking.hpp>
 #include <uORB/topics/actuator_armed.h>
 #include <uORB/topics/cpuload.h>
 #include <uORB/topics/vehicle_angular_velocity.h>
@@ -58,6 +60,9 @@
 #include <string.h>
 
 using type4_timing_bench::Type4WeightedAllocator;
+using type4_bench_accounting::missedFixedDeadline;
+using type4_bench_accounting::overlappedNextPublication;
+using type4_bench_accounting::skippedPublications;
 using type4_bench_platform::LatencySnapshot;
 using type4_bench_platform::RuntimeSnapshot;
 using type4_bench_platform::StackUsage;
@@ -136,9 +141,10 @@ struct ScenarioMetrics {
 	uint32_t faces_evaluated{0};
 	uint32_t linear_solves{0};
 	uint32_t worst_release_lateness{0};
-	uint32_t skipped_releases{0};
+	uint32_t skipped_publications{0};
 	uint32_t solver_deadline_misses{0};
-	uint32_t loop_deadline_misses{0};
+	uint32_t fixed_deadline_misses{0};
+	uint32_t publication_overlap_misses{0};
 	double worst_normalized_kkt{0.0};
 	double worst_primal_residual{0.0};
 	float peak_cpu_load{0.f};
@@ -490,19 +496,17 @@ bool runScenario(Type4WeightedAllocator &allocator, uORB::Subscription &vehicle_
 	// the sub-millisecond periods this gate targets at all: a px4_usleep-driven loop
 	// rounds every release up to a tick boundary and reports a skip on every sample,
 	// measuring the tick granularity rather than the allocator.
-	orb_sub_t gyro_sub = orb_subscribe(ORB_ID(vehicle_angular_velocity));
+	uORB::SubscriptionBlocking<vehicle_angular_velocity_s> gyro_sub{ORB_ID(vehicle_angular_velocity)};
 
-	if (gyro_sub < 0) {
+	if (!gyro_sub.valid()) {
 		PX4_ERR("%s failed to subscribe vehicle_angular_velocity", scenarioName(scenario));
 		return false;
 	}
 
-	GyroSubscriptionGuard gyro_subscription_guard{gyro_sub};
-	px4_pollfd_struct_t poll_fd{};
-	poll_fd.fd = gyro_sub;
-	poll_fd.events = POLLIN;
 	vehicle_angular_velocity_s angular_velocity{};
-	hrt_abstime previous_release = 0;
+	unsigned previous_generation = 0;
+	bool previous_generation_valid = false;
+	hrt_abstime previous_completion = 0;
 
 	for (int sample = 0; sample < sample_count; ++sample) {
 		if (cancellation_requested != 0) {
@@ -510,38 +514,34 @@ bool runScenario(Type4WeightedAllocator &allocator, uORB::Subscription &vehicle_
 			return false;
 		}
 
-		const int poll_result = px4_poll(&poll_fd, 1, GyroPollTimeoutMs);
-
-		if ((poll_result <= 0) || !(poll_fd.revents & POLLIN)
-		    || (orb_copy(ORB_ID(vehicle_angular_velocity), gyro_sub, &angular_velocity) != PX4_OK)
-		    || (angular_velocity.timestamp_sample == 0)) {
+		if (!gyro_sub.updateBlocking(angular_velocity, GyroPollTimeoutMs * 1000)
+		    || (angular_velocity.timestamp == 0) || (angular_velocity.timestamp_sample == 0)) {
 			PX4_ERR("%s lost gyro release at sample %d", scenarioName(scenario), sample);
 			return false;
 		}
 
-		const hrt_abstime scheduled_release = angular_velocity.timestamp_sample;
+		const unsigned current_generation = gyro_sub.get_last_generation();
+
+		if (previous_generation_valid) {
+			metrics.skipped_publications += skippedPublications(previous_generation, current_generation);
+		}
+
+		previous_generation = current_generation;
+		previous_generation_valid = true;
 		const hrt_abstime now = hrt_absolute_time();
 
-		// Lateness is the wake-up delay from the sample the release corresponds to, so
-		// it charges the benchmark for scheduling latency the same way the rate
-		// controller would experience it.
-		if (now > scheduled_release) {
-			const hrt_abstime lateness = now - scheduled_release;
+		// Publication-to-wake latency isolates scheduler delay. Sample age remains
+		// represented by the fixed sample-to-completion deadline below.
+		if (now > angular_velocity.timestamp) {
+			const hrt_abstime lateness = now - angular_velocity.timestamp;
 			metrics.worst_release_lateness = fmax(metrics.worst_release_lateness,
 							      static_cast<uint32_t>(fmin(static_cast<double>(lateness), static_cast<double>(UINT32_MAX))));
 		}
 
-		// A gap wider than one and a half periods means a gyro release was published
-		// while this task was not back at the poll yet.
-		if (previous_release != 0) {
-			const hrt_abstime gap = scheduled_release - previous_release;
-
-			if (gap > (period_us + period_us / 2)) {
-				metrics.skipped_releases += (gap / period_us) - 1;
-			}
+		if ((previous_completion != 0)
+		    && overlappedNextPublication(previous_completion, angular_velocity.timestamp)) {
+			++metrics.publication_overlap_misses;
 		}
-
-		previous_release = scheduled_release;
 
 		if (!vehicleIsFreshAndDisarmed(vehicle_status_sub, actuator_armed_sub)) {
 			PX4_ERR("%s aborted before sample %d", scenarioName(scenario), sample);
@@ -601,7 +601,8 @@ bool runScenario(Type4WeightedAllocator &allocator, uORB::Subscription &vehicle_
 			metrics.peak_ram_usage = fmaxf(metrics.peak_ram_usage, latest_resources.ram_usage);
 		}
 
-		metrics.loop_deadline_misses += hrt_absolute_time() > (scheduled_release + period_us);
+		previous_completion = hrt_absolute_time();
+		metrics.fixed_deadline_misses += missedFixedDeadline(angular_velocity.timestamp_sample, previous_completion, period_us);
 	}
 
 	metrics.timing = summarize(timing_samples, sample_count);
@@ -614,14 +615,16 @@ bool runScenario(Type4WeightedAllocator &allocator, uORB::Subscription &vehicle_
 		 static_cast<unsigned long>(metrics.iterations.median), static_cast<unsigned long>(metrics.iterations.p95),
 		 static_cast<unsigned long>(metrics.iterations.p99), static_cast<unsigned long>(metrics.iterations.maximum),
 		 static_cast<unsigned long>(metrics.warm_hits), static_cast<unsigned long>(metrics.warm_attempts), (double)warm_rate);
-	PX4_INFO("  faces=%lu linear=%lu jitter_worst=%lu us skip=%lu solve_miss=%lu loop_miss=%lu kkt=%.3g primal=%.3g",
+	PX4_INFO("  faces=%lu linear=%lu wake_worst=%lu us skipped=%lu solve_miss=%lu fixed_miss=%lu overlap=%lu",
 		 static_cast<unsigned long>(metrics.faces_evaluated), static_cast<unsigned long>(metrics.linear_solves),
-		 static_cast<unsigned long>(metrics.worst_release_lateness), static_cast<unsigned long>(metrics.skipped_releases),
-		 static_cast<unsigned long>(metrics.solver_deadline_misses), static_cast<unsigned long>(metrics.loop_deadline_misses),
-		 metrics.worst_normalized_kkt, metrics.worst_primal_residual);
+		 static_cast<unsigned long>(metrics.worst_release_lateness), static_cast<unsigned long>(metrics.skipped_publications),
+		 static_cast<unsigned long>(metrics.solver_deadline_misses), static_cast<unsigned long>(metrics.fixed_deadline_misses),
+		 static_cast<unsigned long>(metrics.publication_overlap_misses));
+	PX4_INFO("  kkt=%.3g primal=%.3g", metrics.worst_normalized_kkt, metrics.worst_primal_residual);
 
-	return (metrics.timing.maximum <= budget_us) && (metrics.skipped_releases == 0)
-	       && (metrics.solver_deadline_misses == 0) && (metrics.loop_deadline_misses == 0);
+	return (metrics.timing.maximum <= budget_us) && (metrics.skipped_publications == 0)
+	       && (metrics.solver_deadline_misses == 0) && (metrics.fixed_deadline_misses == 0)
+	       && (metrics.publication_overlap_misses == 0);
 }
 
 void printLatencyDelta(const LatencySnapshot &before, const LatencySnapshot &after)
