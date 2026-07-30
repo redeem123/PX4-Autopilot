@@ -405,6 +405,17 @@ class Uav985RateControlStudyTest(unittest.TestCase):
             "cards": cards,
             "card_receipts": receipts,
             "full_parameter_sha256": "c" * 64,
+            "resource_qualification": {
+                "qualification_id": "target-resource-test-v1",
+                "status": "passed",
+                "gate_profile_id": "absolute-flight-gates-v1",
+                "metrics": {
+                    "target.deadline_misses": 0,
+                    "target.mc_rate_control_cycle_max": 400.0,
+                    "target.wq_rate_ctrl_stack_free": 1024.0,
+                },
+                "evidence_sha256": "d" * 64,
+            },
             "logging_profile": 25,
             "ulog_schema_sha256": STUDY.ulog_schema_sha256(qualified),
             "gate_profile_id": "absolute-flight-gates-v1",
@@ -464,6 +475,21 @@ class Uav985RateControlStudyTest(unittest.TestCase):
         runtime["firmware_artifact_sha256"] = "f" * 64
         with self.assertRaisesRegex(STUDY.StudyDefinitionError, "firmware_artifact_sha256"):
             STUDY.validate_freeze_manifest(freeze, runtime, document)
+
+    def test_freeze_requires_passing_resource_qualification(self):
+        document, freeze = self.make_freeze(self.document)
+        freeze["resource_qualification"]["metrics"].pop(
+            "target.deadline_misses"
+        )
+        with self.assertRaisesRegex(STUDY.StudyDefinitionError, "metric set"):
+            STUDY.validate_freeze_manifest(freeze, document=document)
+
+        document, freeze = self.make_freeze(self.document)
+        freeze["resource_qualification"]["metrics"][
+            "target.mc_rate_control_cycle_max"
+        ] = 501.0
+        with self.assertRaisesRegex(STUDY.StudyDefinitionError, "frozen gates"):
+            STUDY.validate_freeze_manifest(freeze, document=document)
 
     def test_freeze_rejects_schema_source_and_analysis_environment_mismatches(self):
         document, freeze = self.make_freeze(self.document)

@@ -18,7 +18,13 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 from analyze_smc_flight import analyze_log as analyze_airborne_log
 from analyze_smc_flight import check_result as check_airborne_result
-from analyze_offboard_square import AXES, analyze_log, canonical_metric_map, print_result
+from analyze_offboard_square import (
+    AXES,
+    analyze_log,
+    canonical_metric_map,
+    print_result,
+    refresh_analysis_result_sha256,
+)
 from run_uav985_trajectory_grid import ACCEPTANCE_LOG_PROFILE, GridConfig, run_one
 import uav985_rate_control_study as study
 
@@ -1231,6 +1237,8 @@ def paired_block_table(records, schedule):
                 "tracking": float(endpoints[PRIMARY_TRACKING_ENDPOINT]),
                 "activity": float(endpoints[PRIMARY_ACTIVITY_ENDPOINT]),
                 "flight_valid": bool(record["gates"]["flight_valid"]),
+                "resource_valid": bool(record["gates"]["resource_valid"]),
+                "all_valid": bool(record["gates"]["all_valid"]),
             }
 
         table.append(row)
@@ -1324,11 +1332,17 @@ def period_adjusted_model(block_table, endpoint):
 def primary_inference(block_table, statistics_profile):
     tracking_spec = statistics_profile["tracking_noninferiority"]
     activity_spec = statistics_profile["activity_superiority"]
-    all_gates_valid = all(
+    all_flight_gates_valid = all(
         cell["flight_valid"]
         for row in block_table
         for cell in row["controllers"].values()
     )
+    all_resource_gates_valid = all(
+        cell.get("resource_valid", False)
+        for row in block_table
+        for cell in row["controllers"].values()
+    )
+    all_gates_valid = all_flight_gates_valid and all_resource_gates_valid
     tracking_differences = paired_contrasts(block_table, "tracking")
     tracking = {}
 
@@ -1378,6 +1392,8 @@ def primary_inference(block_table, statistics_profile):
     return {
         "experimental_unit": statistics_profile["experimental_unit"],
         "block_count": len(block_table),
+        "all_flight_gates_valid": all_flight_gates_valid,
+        "all_resource_gates_valid": all_resource_gates_valid,
         "all_run_gates_valid": all_gates_valid,
         "tracking_noninferiority": tracking,
         "tracking_gate_passed": tracking_gate_passed,
@@ -1474,7 +1490,7 @@ def analyze_canonical_record(record, args, config, document=None, resource_metri
     document = study.load_study_definition() if document is None else document
     expected_controller = int(record["controller_type"])
     log_path = Path(record["path"])
-    result = analyze_log(log_path, analysis_args(args, config))
+    result = analyze_log(log_path, analysis_args(args, config), document=document)
     airborne = analyze_airborne_log(
         log_path,
         terminal_window_s=args.terminal_window,
@@ -1484,6 +1500,7 @@ def analyze_canonical_record(record, args, config, document=None, resource_metri
     result["metrics"] = canonical_metric_map(
         result, terminal_growth_ratio(airborne)
     )
+    refresh_analysis_result_sha256(result)
     protocol = study.resolve_protocol(getattr(args, "protocol", "primary-native-v1"), document)
     gates = study.evaluate_gate_profile(
         result["metrics"],
@@ -1501,7 +1518,7 @@ def analyze_canonical_record(record, args, config, document=None, resource_metri
             declared_hash is None or declared_hash == result["ulog_sha256"]
         ),
     }
-    run_valid = gates["flight_valid"] and all(provenance.values())
+    run_valid = gates["all_valid"] and all(provenance.values())
     return {
         **record,
         "controller_type": expected_controller,
@@ -1515,13 +1532,55 @@ def analyze_canonical_record(record, args, config, document=None, resource_metri
     }
 
 
+def normalize_firmware_revision(value):
+    if isinstance(value, bytes):
+        try:
+            value = value.decode("ascii")
+        except UnicodeDecodeError:
+            return value.hex()
+    elif isinstance(value, bytearray):
+        return normalize_firmware_revision(bytes(value))
+    elif isinstance(value, memoryview):
+        return normalize_firmware_revision(value.tobytes())
+    elif isinstance(value, np.integer):
+        value = int(value)
+
+    if isinstance(value, int) and not isinstance(value, bool):
+        if value < 0:
+            return None
+        return f"{value:x}"
+
+    if not isinstance(value, str):
+        return None
+
+    normalized = value.strip().lower()
+    if normalized.startswith("0x"):
+        normalized = normalized[2:]
+    if not normalized or any(character not in "0123456789abcdef" for character in normalized):
+        return None
+    return normalized
+
+
+def firmware_revision_matches(reported, frozen):
+    reported = normalize_firmware_revision(reported)
+    frozen = normalize_firmware_revision(frozen)
+    if reported is None or frozen is None:
+        return False
+    return reported == frozen or (
+        min(len(reported), len(frozen)) >= 10
+        and (reported.startswith(frozen) or frozen.startswith(reported))
+    )
+
+
 def validate_confirmatory_run_provenance(records, freeze):
     for record in records:
         result = record["result"]
         firmware = result["firmware_metadata"]
         reported_revision = firmware.get("ver_sw") or firmware.get("build_git_version")
 
-        if reported_revision != freeze["firmware_reported_revision"]:
+        if not firmware_revision_matches(
+            reported_revision, freeze["firmware_reported_revision"]
+        ):
             raise ValueError(
                 f"confirmatory run {record['attempt_id']} firmware revision does not match freeze"
             )
@@ -1553,9 +1612,20 @@ def validate_confirmatory_run_provenance(records, freeze):
 
 
 def analyze_canonical_campaign(payload, args, config, input_root=None, document=None,
-                               freeze=None, resource_metrics=None):
+                               freeze=None, resource_metrics=None,
+                               runtime_context=None):
     document = study.load_study_definition() if document is None else document
     validated = validate_canonical_campaign(payload, document, freeze)
+
+    if payload["evidence_class"] == "confirmatory":
+        if runtime_context is None:
+            raise ValueError("confirmatory analysis requires a validated runtime context")
+        study.validate_analysis_runtime(freeze, runtime_context, document)
+        frozen_resource_metrics = freeze["resource_qualification"]["metrics"]
+        if resource_metrics is not None and resource_metrics != frozen_resource_metrics:
+            raise ValueError("confirmatory resource metrics do not match the freeze")
+        resource_metrics = frozen_resource_metrics
+
     input_root = Path.cwd() if input_root is None else Path(input_root)
     analyzed = []
 

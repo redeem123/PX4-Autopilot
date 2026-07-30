@@ -114,7 +114,7 @@ REQUIRED_FREEZE_FIELDS = (
     "freeze_id", "study_definition_sha256", "git_sha", "git_tree_clean",
     "target", "toolchain", "build_config", "firmware_artifact_sha256",
     "firmware_reported_revision", "cards", "card_receipts", "full_parameter_sha256",
-    "logging_profile", "ulog_schema_sha256", "gate_profile_id", "endpoint_profile_id",
+    "resource_qualification", "logging_profile", "ulog_schema_sha256", "gate_profile_id", "endpoint_profile_id",
     "statistics_profile_id", "sample_size_blocks", "schedule_seed", "schedule",
     "exclusions", "environment_bounds", "battery_bounds", "source_bundle_sha256",
     "analysis_environment", "protocol_id",
@@ -953,6 +953,50 @@ def _finite_metric(value):
         and math.isfinite(float(value))
 
 
+def required_resource_metric_names(profile_id, document=None):
+    document = load_study_definition() if document is None else document
+    profile = resolve_gate_profile(profile_id, document)
+    return tuple(
+        gate["metric"] for gate in profile["gates"]
+        if gate["scope"] == "resource"
+    )
+
+
+def validate_resource_qualification(qualification, profile_id, document=None):
+    document = load_study_definition() if document is None else document
+    if not isinstance(qualification, dict):
+        raise StudyDefinitionError("resource qualification must be an object")
+    _require_keys(
+        qualification,
+        ("qualification_id", "status", "gate_profile_id", "metrics", "evidence_sha256"),
+        "resource qualification",
+    )
+    if not isinstance(qualification["qualification_id"], str) \
+            or not qualification["qualification_id"]:
+        raise StudyDefinitionError("resource qualification ID must be non-empty")
+    if qualification["status"] != "passed":
+        raise StudyDefinitionError("resource qualification must have passed")
+    if qualification["gate_profile_id"] != profile_id:
+        raise StudyDefinitionError("resource qualification gate profile mismatch")
+    if not isinstance(qualification["metrics"], dict):
+        raise StudyDefinitionError("resource qualification metrics must be an object")
+    required_metrics = required_resource_metric_names(profile_id, document)
+    if set(qualification["metrics"]) != set(required_metrics):
+        raise StudyDefinitionError("resource qualification metric set mismatch")
+    if not all(_finite_metric(qualification["metrics"][name]) for name in required_metrics):
+        raise StudyDefinitionError("resource qualification metrics must be finite")
+    evidence_sha256 = qualification["evidence_sha256"]
+    if not isinstance(evidence_sha256, str) or len(evidence_sha256) != 64 \
+            or any(character not in "0123456789abcdef" for character in evidence_sha256):
+        raise StudyDefinitionError("resource qualification evidence hash is invalid")
+    evaluated = evaluate_gate_profile(
+        {}, 0, profile_id, document, resource_metrics=qualification["metrics"]
+    )
+    if not evaluated["resource_valid"]:
+        raise StudyDefinitionError("resource qualification does not pass frozen gates")
+    return True
+
+
 def evaluate_gate_profile(metrics, controller_type, profile_id, document=None,
                           resource_metrics=None):
     document = load_study_definition() if document is None else document
@@ -1252,6 +1296,9 @@ def validate_freeze_manifest(freeze, runtime_context=None, document=None):
             raise StudyDefinitionError(f"freeze {freeze_field} does not match the protocol")
     if freeze["exclusions"] != document["exclusions"]:
         raise StudyDefinitionError("freeze exclusions do not match the study definition")
+    validate_resource_qualification(
+        freeze["resource_qualification"], freeze["gate_profile_id"], document
+    )
     if freeze["ulog_schema_sha256"] != ulog_schema_sha256(document):
         raise StudyDefinitionError("freeze ULog schema hash mismatch")
     if freeze["source_bundle_sha256"] != study_source_bundle_sha256(document):

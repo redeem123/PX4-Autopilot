@@ -1416,9 +1416,9 @@ def final_windows(takeoff_hold_s, move_s, hold_s, final_s, waypoints):
     return windows
 
 
-def analyze_log(path, args):
+def analyze_log(path, args, document=None):
     ulog = ULog(str(path))
-    document = study.load_study_definition()
+    document = study.load_study_definition() if document is None else document
     protocol_id = getattr(args, "protocol_id", "primary-native-v1")
     protocol = study.resolve_protocol(protocol_id, document)
     scenario = study.resolve_scenario(protocol["scenario_id"], document)
@@ -1846,19 +1846,24 @@ def analyze_log(path, args):
     }
     result["metrics"] = canonical_metric_map(result)
     result["ulog_sha256"] = study.file_sha256(path)
+    refresh_analysis_result_sha256(result)
+    return result
+
+
+def refresh_analysis_result_sha256(result):
     result["analysis_result_sha256"] = study.object_sha256(
         finite_json_value({
-            "controller_type": controller_type,
-            "canonical_card": card_check,
-            "logging_check": logging_check,
-            "firmware_metadata": firmware_metadata,
+            "controller_type": result["controller_type"],
+            "canonical_card": result["canonical_card"],
+            "logging_check": result["logging_check"],
+            "firmware_metadata": result["firmware_metadata"],
             "frozen_square_window": result["frozen_square_window"],
             "metrics": result["metrics"],
             "primary_endpoints": result["primary_endpoints"],
             "ulog_sha256": result["ulog_sha256"],
         })
     )
-    return result
+    return result["analysis_result_sha256"]
 
 
 def finite_json_value(value):
