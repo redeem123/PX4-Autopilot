@@ -53,3 +53,4 @@ px4_add_module(
 
 px4_add_unit_gtest(SRC RateControlLandingPolicyTest.cpp)
 px4_add_unit_gtest(SRC AstsmcAllocatorFeedbackTest.cpp)
+px4_add_unit_gtest(SRC MulticopterRateControlTest.cpp)

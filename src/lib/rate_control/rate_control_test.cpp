@@ -83,6 +83,7 @@ struct AstsmcTestParameters {
 	float roll_pitch_residual_extension{0.f};
 	float roll_pitch_k1_recovery_boost{0.f};
 	float yaw_residual_extension{0.f};
+	uint32_t ablation_mask{0};
 };
 
 bool configureModelBasedSmc(RateControl &rate_control, const SmcTestParameters &parameters)
@@ -112,7 +113,8 @@ bool configureAstsmc(RateControl &rate_control, const AstsmcTestParameters &para
 						parameters.trim_confidence_time, parameters.trim_time_constant,
 						parameters.roll_pitch_residual_extension,
 						parameters.roll_pitch_k1_recovery_boost,
-						parameters.yaw_residual_extension);
+						parameters.yaw_residual_extension,
+						parameters.ablation_mask);
 }
 
 float simulateAstsmcScalarRamp(bool model_assisted)
@@ -1434,6 +1436,143 @@ TEST(RateControlTest, ImplicitSuperTwistingCannotActivateWithoutValidCard)
 	EXPECT_EQ(rate_control.getControllerType(), 3);
 }
 
+TEST(RateControlTest, ImplicitSuperTwistingAcceptsAndReportsKnownAblationBits)
+{
+	const uint32_t known_bits[] {
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::BypassRealizableReference),
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::DisableQuietK1Scheduling),
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::DisableTrimLearning),
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::DisableQuietAnchoring),
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::DisableSelectiveRelease),
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::DisableAllocatorConditioning),
+		RateControl::astsmcAblationBit(RateControl::AstsmcAblation::EnableCommonYawTorqueLpf),
+	};
+
+	for (uint32_t mask : known_bits) {
+		RateControl rate_control;
+		AstsmcTestParameters parameters;
+		parameters.ablation_mask = mask;
+		ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+		EXPECT_TRUE(rate_control.astsmcParametersValid());
+		EXPECT_EQ(rate_control.astsmcAblationMask(), mask);
+		astsmc_status_s status{};
+		rate_control.getAstsmcStatus(status);
+		EXPECT_EQ(status.abl, mask);
+	}
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingMaskZeroMatchesFrozenNativeTrace)
+{
+	RateControl rate_control;
+	AstsmcTestParameters parameters;
+	parameters.inertia = Vector3f(0.03f, 0.04f, 0.05f);
+	parameters.control_effectiveness = Vector3f(0.8f, 0.7f, 0.6f);
+	parameters.k1 = Vector3f(2.f, 2.5f, 1.5f);
+	parameters.k2 = Vector3f(1.f, 1.2f, 0.8f);
+	parameters.torque_limit = Vector3f(0.2f, 0.25f, 0.15f);
+	parameters.reference_acceleration_limit = Vector3f(5.f, 4.f, 3.f);
+	parameters.reference_jerk_limit = Vector3f(20.f, 15.f, 10.f);
+	parameters.residual_torque_limit = Vector3f(0.1f, 0.12f, 0.08f);
+	parameters.actuator_time_constant = Vector3f(0.02f, 0.03f, 0.04f);
+	parameters.torque_slew_rate = Vector3f(10.f, 8.f, 6.f);
+	parameters.variation_weight = Vector3f(0.5f, 0.75f, 0.25f);
+	parameters.sliding_boundary = Vector3f(0.1f, 0.15f, 0.2f);
+	parameters.tracking_blend = 0.75f;
+	parameters.reference_feedforward = 1.f;
+	parameters.reference_feedforward_rp = 0.5f;
+	parameters.gyro_compensation = 1.f;
+	parameters.dt_max = 0.01f;
+	ASSERT_EQ(parameters.ablation_mask, 0u);
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+
+	Vector3f rate;
+	const Vector3f acceleration(0.1f, -0.2f, 0.05f);
+	float trace[12][3] {};
+
+	for (int sample = 0; sample < 12; sample++) {
+		const Vector3f setpoint = sample < 4 ? Vector3f() :
+				  (sample < 8 ? Vector3f(0.6f, -0.4f, 0.2f) : Vector3f(-0.3f, 0.5f, -0.1f));
+		const Vector3f torque = rate_control.update(rate, setpoint, acceleration, 0.004f, false, 0.004f);
+		rate += Vector3f(0.02f, -0.01f, 0.005f);
+
+		for (int axis = 0; axis < 3; axis++) {
+			trace[sample][axis] = torque(axis);
+		}
+	}
+
+	const float expected[12][3] {
+		{0.f, 0.f, 0.f},
+		{-0.0279131886f, 0.0320000015f, -0.0240000002f},
+		{-0.0250818580f, 0.0529546179f, -0.0480000004f},
+		{-0.0239099469f, 0.0445003584f, -0.0719999969f},
+		{0.0160900559f, 0.0125003606f, -0.0479999967f},
+		{-0.00323244580f, -0.0194996409f, -0.0240000002f},
+		{-0.00958080031f, -0.0514996424f, -8.84275264e-10f},
+		{-0.0104188919f, -0.0834996402f, 0.0240000002f},
+		{-0.0504188947f, -0.0514996387f, 0.f},
+		{-0.0904188976f, -0.0194996390f, -0.0240000002f},
+		{-0.0685461313f, 0.0125003597f, -0.0480000004f},
+		{-0.0588449948f, 0.0445003621f, -0.0719999894f},
+	};
+
+	for (int sample = 0; sample < 12; sample++) {
+		for (int axis = 0; axis < 3; axis++) {
+			EXPECT_FLOAT_EQ(trace[sample][axis], expected[sample][axis]);
+		}
+	}
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingRejectsUnknownAblationBitsAtomically)
+{
+	RateControl rate_control;
+	AstsmcTestParameters parameters;
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::DisableQuietK1Scheduling);
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+	const Vector3f before = rate_control.update(Vector3f(), Vector3f(0.75f, 0.f, 0.f),
+				Vector3f(), 0.004f, false, 0.004f);
+
+	parameters.ablation_mask = RateControl::ASTSMC_ABLATION_KNOWN_MASK + 1u;
+	EXPECT_FALSE(configureAstsmc(rate_control, parameters));
+	EXPECT_EQ(rate_control.astsmcAblationMask(),
+		  RateControl::astsmcAblationBit(RateControl::AstsmcAblation::DisableQuietK1Scheduling));
+
+	rate_control.resetAstsmcState();
+	const Vector3f after = rate_control.update(Vector3f(), Vector3f(0.75f, 0.f, 0.f),
+			       Vector3f(), 0.004f, false, 0.004f);
+	EXPECT_EQ(after, before);
+}
+
+TEST(RateControlTest, AstsmcAblationMaskDoesNotAffectPidOrModelBasedSmc)
+{
+	RateControl baseline_pid;
+	RateControl masked_pid;
+	baseline_pid.setPidGains(Vector3f(0.2f, 0.3f, 0.4f), Vector3f(), Vector3f());
+	masked_pid.setPidGains(Vector3f(0.2f, 0.3f, 0.4f), Vector3f(), Vector3f());
+	AstsmcTestParameters parameters;
+	parameters.ablation_mask = RateControl::ASTSMC_ABLATION_KNOWN_MASK;
+	ASSERT_TRUE(configureAstsmc(masked_pid, parameters));
+	EXPECT_EQ(masked_pid.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
+			Vector3f(), 0.004f, false),
+		  baseline_pid.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
+			Vector3f(), 0.004f, false));
+
+	RateControl baseline_smc;
+	RateControl masked_smc;
+	SmcTestParameters smc_parameters;
+	ASSERT_TRUE(configureModelBasedSmc(baseline_smc, smc_parameters));
+	ASSERT_TRUE(configureModelBasedSmc(masked_smc, smc_parameters));
+	ASSERT_TRUE(configureAstsmc(masked_smc, parameters));
+	ASSERT_TRUE(baseline_smc.setControllerType(2));
+	ASSERT_TRUE(masked_smc.setControllerType(2));
+	EXPECT_EQ(masked_smc.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
+			Vector3f(), 0.004f, false),
+		  baseline_smc.update(Vector3f(0.1f, -0.2f, 0.3f), Vector3f(0.4f, 0.5f, -0.6f),
+			Vector3f(), 0.004f, false));
+}
+
 struct CanonicalAstsmcStep {
 	float input;
 	float state_next;
@@ -1625,7 +1764,7 @@ TEST(RateControlTest, AstsmcLargeErrorK1SchedulePreservesQuietGainAndAddsBounded
 	EXPECT_FLOAT_EQ(RateControl::scheduledAstsmcK1(4.5f, 2.f, 0.5f, true, false, 1.5f, 1.f), 6.f);
 	EXPECT_FLOAT_EQ(RateControl::scheduledAstsmcK1(4.5f, -2.f, 0.5f, true, false, 1.5f, 1.f), 6.f);
 	EXPECT_FLOAT_EQ(RateControl::scheduledAstsmcK1(4.5f, 2.f, 0.5f, true, false, 0.f, 1.f), 4.5f);
-	EXPECT_FLOAT_EQ(RateControl::scheduledAstsmcK1(1.5f, 2.f, 0.5f, false, false, 1.5f, 1.f), 1.5f);
+	EXPECT_FLOAT_EQ(RateControl::scheduledAstsmcK1(1.5f, 2.f, 0.5f, false, false, 1.5f, 1.f), 3.f);
 }
 
 TEST(RateControlTest, AstsmcRollPitchResidualAuthorityReleasesOutsideQuietEnvelope)
@@ -1659,6 +1798,38 @@ TEST(RateControlTest, ImplicitSuperTwistingReportsScheduledRollPitchResidualAuth
 	EXPECT_NEAR(status.residual_authority[0], 0.15f, 1e-6f);
 	EXPECT_FLOAT_EQ(status.residual_authority[1], 0.2f);
 	EXPECT_FLOAT_EQ(status.residual_authority[2], 0.1f);
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingQuietK1AblationPreservesRecoveryBoost)
+{
+	RateControl rate_control;
+	AstsmcTestParameters parameters;
+	parameters.k1 = Vector3f(4.5f, 4.5f, 1.5f);
+	parameters.k2 = Vector3f(1.f, 1.f, 1.5f);
+	parameters.quiet_k1_error_threshold = 0.5f;
+	parameters.recovery_error_threshold = 1.f;
+	parameters.roll_pitch_k1_recovery_boost = 1.5f;
+	parameters.tracking_blend = 1.f;
+	parameters.variation_weight.zero();
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::DisableQuietK1Scheduling);
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+
+	rate_control.update(Vector3f(), Vector3f(0.1f, 0.f, 0.f), Vector3f(), 0.004f, false, 0.004f);
+	astsmc_status_s quiet_status{};
+	rate_control.getAstsmcStatus(quiet_status);
+	const RateControl::AstsmcScalarStep quiet_step = RateControl::implicitSuperTwistingStep(
+			0.1f, 0.f, 4.5f, parameters.k2(0), parameters.residual_torque_limit(0), 0.004f);
+	EXPECT_NEAR(quiet_status.reaching_input_raw[0], quiet_step.reaching_input_raw, 1e-6f);
+
+	rate_control.resetAstsmcState();
+	rate_control.update(Vector3f(), Vector3f(1.f, 0.f, 0.f), Vector3f(), 0.004f, false, 0.004f);
+	astsmc_status_s recovery_status{};
+	rate_control.getAstsmcStatus(recovery_status);
+	const RateControl::AstsmcScalarStep recovery_step = RateControl::implicitSuperTwistingStep(
+			1.f, 0.f, 6.f, parameters.k2(0), parameters.residual_torque_limit(0), 0.004f);
+	EXPECT_NEAR(recovery_status.reaching_input_raw[0], recovery_step.reaching_input_raw, 1e-6f);
 }
 
 TEST(RateControlTest, ImplicitSuperTwistingQuietK1SchedulingReducesSmallErrorReaching)
@@ -1811,6 +1982,77 @@ TEST(RateControlTest, ImplicitSuperTwistingDoesNotRecoverBelowThreshold)
 	rate_control.getAstsmcSafetyStatus(status);
 	EXPECT_EQ(status.state_recovery_count[0], 0u);
 	EXPECT_FALSE(status.runtime_fault_latched);
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingAblationsCannotDisableMandatorySafety)
+{
+	AstsmcTestParameters parameters;
+	parameters.ablation_mask = RateControl::ASTSMC_ABLATION_KNOWN_MASK;
+	parameters.dt_max = 0.002f;
+
+	RateControl rate_control;
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+
+	Vector3f valid_torque;
+
+	for (int sample = 0; sample < 100; sample++) {
+		valid_torque = rate_control.update(Vector3f(), Vector3f(1.f, 0.f, 0.f), Vector3f(), 0.001f, false);
+	}
+
+	const Vector3f held_torque = rate_control.update(Vector3f(), Vector3f(-1.f, 0.f, 0.f), Vector3f(), 0.01f,
+				     false, 0.01f);
+	astsmc_status_s held_status{};
+	rate_control.getAstsmcStatus(held_status);
+	EXPECT_EQ(held_torque, valid_torque);
+	EXPECT_FALSE(held_status.dt_valid);
+	EXPECT_EQ(held_status.invalid_dt_hold_count, 1u);
+	EXPECT_TRUE(held_status.total_bound_valid);
+	EXPECT_EQ(held_status.total_bound_violation_count, 0u);
+
+	const Vector3f contained = rate_control.update(Vector3f(), Vector3f(1.f, 0.f, 0.f), Vector3f(), 0.01f,
+				   false, 0.01f, true);
+	astsmc_safety_status_s contained_safety{};
+	rate_control.getAstsmcSafetyStatus(contained_safety);
+	EXPECT_EQ(contained, Vector3f());
+	EXPECT_TRUE(contained_safety.ground_containment_active);
+	EXPECT_EQ(contained_safety.ground_containment_count, 1u);
+
+	RateControl recovery_control;
+	parameters.dt_max = 0.02f;
+	parameters.k1 = Vector3f(1.5f, 1.5f, 1.5f);
+	parameters.k2 = Vector3f(0.5f, 0.5f, 0.5f);
+	parameters.inertia = Vector3f(0.035f, 0.035f, 0.035f);
+	parameters.control_effectiveness = Vector3f(7.f, 7.f, 7.f);
+	parameters.torque_limit = Vector3f(0.2f, 0.2f, 0.2f);
+	parameters.residual_torque_limit = Vector3f(0.1f, 0.1f, 0.1f);
+	parameters.recovery_error_threshold = 1.f;
+	ASSERT_TRUE(configureAstsmc(recovery_control, parameters));
+	ASSERT_TRUE(recovery_control.setControllerType(3));
+
+	for (int sample = 0; sample < 7000; sample++) {
+		recovery_control.update(Vector3f(), Vector3f(0.2f, 0.f, 0.f), Vector3f(), 0.001f, false);
+	}
+
+	for (int sample = 0; sample < 1000; sample++) {
+		recovery_control.update(Vector3f(), Vector3f(-2.f, 0.f, 0.f), Vector3f(), 0.001f, false);
+		astsmc_safety_status_s recovery_safety{};
+		recovery_control.getAstsmcSafetyStatus(recovery_safety);
+
+		if (recovery_safety.state_recovery_count[0] > 0) {
+			break;
+		}
+	}
+
+	astsmc_status_s recovery_status{};
+	astsmc_safety_status_s recovery_safety{};
+	recovery_control.getAstsmcStatus(recovery_status);
+	recovery_control.getAstsmcSafetyStatus(recovery_safety);
+	EXPECT_EQ(recovery_safety.state_recovery_count[0], 1u);
+	EXPECT_TRUE(recovery_safety.runtime_fault_latched);
+	EXPECT_NE(recovery_safety.runtime_fault_reason & astsmc_safety_status_s::RUNTIME_FAULT_STATE_RECOVERY, 0u);
+	EXPECT_TRUE(recovery_status.total_bound_valid);
+	EXPECT_EQ(recovery_status.total_bound_violation_count, 0u);
 }
 
 TEST(RateControlTest, ImplicitSuperTwistingGroundContainmentOverridesInvalidTiming)
@@ -2135,6 +2377,41 @@ TEST(RateControlTest, ImplicitSuperTwistingInvalidCardRetainsLastValidParameters
 	EXPECT_GT(valid_torque(0), 0.f);
 }
 
+
+TEST(RateControlTest, ImplicitSuperTwistingReferenceAblationUsesRawSetpointWithoutFeedforward)
+{
+	RateControl native;
+	RateControl ablated;
+	AstsmcTestParameters parameters;
+	parameters.reference_acceleration_limit = Vector3f(1.f, 1.f, 1.f);
+	parameters.reference_jerk_limit = Vector3f(10.f, 10.f, 10.f);
+	parameters.sliding_boundary = Vector3f(0.2f, 0.2f, 0.2f);
+	parameters.tracking_blend = 0.75f;
+	parameters.reference_feedforward = 1.f;
+	ASSERT_TRUE(configureAstsmc(native, parameters));
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::BypassRealizableReference);
+	ASSERT_TRUE(configureAstsmc(ablated, parameters));
+	ASSERT_TRUE(native.setControllerType(3));
+	ASSERT_TRUE(ablated.setControllerType(3));
+
+	native.update(Vector3f(), Vector3f(), Vector3f(), 0.01f, false, 0.01f);
+	ablated.update(Vector3f(), Vector3f(), Vector3f(), 0.01f, false, 0.01f);
+	native.update(Vector3f(), Vector3f(1.f, -0.5f, 0.25f), Vector3f(), 0.01f, false, 0.01f);
+	ablated.update(Vector3f(), Vector3f(1.f, -0.5f, 0.25f), Vector3f(), 0.01f, false, 0.01f);
+	astsmc_status_s native_status{};
+	astsmc_status_s ablated_status{};
+	native.getAstsmcStatus(native_status);
+	ablated.getAstsmcStatus(ablated_status);
+
+	for (int axis = 0; axis < 3; axis++) {
+		EXPECT_FLOAT_EQ(ablated_status.rate_setpoint_shaped[axis], ablated_status.rate_setpoint_raw[axis]);
+		EXPECT_FLOAT_EQ(ablated_status.sliding_variable[axis], ablated_status.sliding_variable_raw[axis]);
+		EXPECT_FLOAT_EQ(ablated_status.reference_acceleration[axis], 0.f);
+		EXPECT_FLOAT_EQ(ablated_status.reference_jerk[axis], 0.f);
+		EXPECT_NE(native_status.rate_setpoint_shaped[axis], native_status.rate_setpoint_raw[axis]);
+	}
+}
 
 TEST(RateControlTest, ImplicitSuperTwistingReferenceRespectsAccelerationAndJerkLimits)
 {
@@ -2764,6 +3041,53 @@ TEST(RateControlTest, ImplicitSuperTwistingHigherRollPitchK1ImprovesLargeCommand
 	}
 }
 
+TEST(RateControlTest, ImplicitSuperTwistingTrimLearningAblationKeepsTrimInvalid)
+{
+	RateControl rate_control;
+	AstsmcTestParameters parameters;
+	parameters.trim_confidence_time = 0.1f;
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::DisableTrimLearning);
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+
+	for (int sample = 0; sample < 100; sample++) {
+		rate_control.update(Vector3f(), Vector3f(), Vector3f(), 0.004f, false, 0.004f);
+	}
+
+	astsmc_safety_status_s safety{};
+	rate_control.getAstsmcSafetyStatus(safety);
+	EXPECT_FALSE(safety.trim_valid[0]);
+	EXPECT_FALSE(safety.trim_valid[1]);
+	EXPECT_FLOAT_EQ(safety.trim_confidence[0], 0.f);
+	EXPECT_FLOAT_EQ(safety.trim_confidence[1], 0.f);
+	EXPECT_FALSE(safety.quiet_anchor_active[0]);
+	EXPECT_FALSE(safety.deep_quiet_active[0]);
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingQuietAnchoringAblationPreservesDeepQuietSchedule)
+{
+	RateControl rate_control;
+	AstsmcTestParameters parameters;
+	parameters.trim_confidence_time = 0.1f;
+	parameters.quiet_k1_error_threshold = 0.5f;
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::DisableQuietAnchoring);
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+
+	for (int sample = 0; sample < 100; sample++) {
+		rate_control.update(Vector3f(), Vector3f(), Vector3f(), 0.004f, false, 0.004f);
+	}
+
+	astsmc_safety_status_s safety{};
+	rate_control.getAstsmcSafetyStatus(safety);
+	EXPECT_TRUE(safety.trim_valid[0]);
+	EXPECT_TRUE(safety.deep_quiet_active[0]);
+	EXPECT_FALSE(safety.quiet_anchor_active[0]);
+	EXPECT_EQ(safety.quiet_anchor_count[0], 0u);
+}
+
 TEST(RateControlTest, ImplicitSuperTwistingQuietAnchorMovesStateTowardLearnedTrim)
 {
 	RateControl rate_control;
@@ -2874,6 +3198,46 @@ TEST(RateControlTest, ImplicitSuperTwistingQuietAnchorRequiresValidTrimAndNeutra
 	EXPECT_FALSE(commanded.quiet_anchor_active[0]);
 	EXPECT_FALSE(commanded.deep_quiet_active[0]);
 	EXPECT_EQ(commanded.quiet_anchor_count[0], anchor_count);
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingSelectiveReleaseAblationSuppressesEpisodes)
+{
+	RateControl rate_control;
+	AstsmcTestParameters parameters;
+	parameters.k1 = Vector3f(1.5f, 1.5f, 1.5f);
+	parameters.k2 = Vector3f(0.5f, 0.5f, 0.5f);
+	parameters.inertia = Vector3f(0.035f, 0.035f, 0.035f);
+	parameters.control_effectiveness = Vector3f(7.f, 7.f, 7.f);
+	parameters.torque_limit = Vector3f(0.2f, 0.2f, 0.2f);
+	parameters.residual_torque_limit = Vector3f(0.1f, 0.1f, 0.1f);
+	parameters.trim_confidence_time = 0.1f;
+	parameters.selective_release_error_threshold = 0.15f;
+	parameters.selective_release_state_rate = 20.f;
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::DisableSelectiveRelease);
+	ASSERT_TRUE(configureAstsmc(rate_control, parameters));
+	ASSERT_TRUE(rate_control.setControllerType(3));
+
+	for (int sample = 0; sample < 4000; sample++) {
+		rate_control.update(Vector3f(0.01f, 0.f, 0.f), Vector3f(), Vector3f(), 0.001f, false);
+	}
+
+	astsmc_safety_status_s learned{};
+	rate_control.getAstsmcSafetyStatus(learned);
+	ASSERT_TRUE(learned.trim_valid[0]);
+
+	for (int sample = 0; sample < 7000; sample++) {
+		rate_control.update(Vector3f(), Vector3f(0.2f, 0.f, 0.f), Vector3f(), 0.001f, false);
+	}
+
+	for (int sample = 0; sample < 2000; sample++) {
+		rate_control.update(Vector3f(), Vector3f(-0.5f, 0.f, 0.f), Vector3f(), 0.001f, false);
+	}
+
+	astsmc_safety_status_s safety{};
+	rate_control.getAstsmcSafetyStatus(safety);
+	EXPECT_FALSE(safety.selective_release_active[0]);
+	EXPECT_EQ(safety.selective_release_count[0], 0u);
 }
 
 TEST(RateControlTest, ImplicitSuperTwistingSelectiveReleasePreservesTrimAndAvoidsHardRecovery)
@@ -3443,6 +3807,52 @@ TEST(RateControlTest, ImplicitSuperTwistingYawExtensionHysteresisHoldsAuthorityA
 
 	rate_control.update(Vector3f(), Vector3f(), Vector3f(), 0.01f, false, 0.01f);
 	EXPECT_FLOAT_EQ(rate_control.astsmcYawResidualAuthorityEffective(), released_authority);
+}
+
+TEST(RateControlTest, ImplicitSuperTwistingAllocatorConditioningAblationPreservesAllocatorSafetyFeedback)
+{
+	RateControl baseline;
+	RateControl ablated;
+	AstsmcTestParameters parameters;
+	parameters.inertia = Vector3f(1.f, 1.f, 1.f);
+	parameters.control_effectiveness = Vector3f(1.f, 1.f, 1.f);
+	parameters.k1 = Vector3f(1.f, 1.f, 1.f);
+	parameters.k2 = Vector3f(1.f, 1.f, 1.f);
+	parameters.torque_limit = Vector3f(0.5f, 0.5f, 0.5f);
+	parameters.residual_torque_limit = Vector3f(0.5f, 0.5f, 0.5f);
+	ASSERT_TRUE(configureAstsmc(baseline, parameters));
+	parameters.ablation_mask = RateControl::astsmcAblationBit(
+					   RateControl::AstsmcAblation::DisableAllocatorConditioning);
+	ASSERT_TRUE(configureAstsmc(ablated, parameters));
+	ASSERT_TRUE(baseline.setControllerType(3));
+	ASSERT_TRUE(ablated.setControllerType(3));
+
+	constexpr float dt = 0.01f;
+	const Vector3f rate;
+	const Vector3f setpoint(0.5f, 0.4f, 0.3f);
+	const Vector3f previous_torque = ablated.update(rate, setpoint, Vector3f(), dt, false, dt);
+	baseline.update(rate, setpoint, Vector3f(), dt, false, dt);
+	RateControl::AstsmcAllocatorFeedback feedback{};
+	feedback.usable = true;
+	feedback.new_sample = true;
+	feedback.torque_setpoint_achieved = false;
+	feedback.thrust_setpoint_achieved = true;
+	feedback.allocated_torque = previous_torque;
+	feedback.allocated_torque(0) = 0.f;
+	feedback.unallocated_torque(0) = previous_torque(0);
+	ablated.setAstsmcAllocatorFeedback(feedback);
+
+	const Vector3f baseline_torque = baseline.update(rate, setpoint, Vector3f(), dt, false, dt);
+	const Vector3f ablated_torque = ablated.update(rate, setpoint, Vector3f(), dt, false, dt);
+	astsmc_status_s baseline_status{};
+	astsmc_status_s ablated_status{};
+	baseline.getAstsmcStatus(baseline_status);
+	ablated.getAstsmcStatus(ablated_status);
+
+	EXPECT_TRUE(ablated.astsmcAllocatorFeedbackUsable());
+	EXPECT_FALSE(ablated.astsmcAllocatorConditioningActive(0));
+	EXPECT_EQ(ablated_torque, baseline_torque);
+	EXPECT_FLOAT_EQ(ablated_status.integral_state[0], baseline_status.integral_state[0]);
 }
 
 TEST(RateControlTest, ImplicitSuperTwistingAllocatedTorqueConditionsOnlyMissedRollAxis)
