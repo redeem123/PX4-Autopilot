@@ -46,6 +46,7 @@ public:
 	static constexpr int NumActuators = 4;
 	static constexpr int MaxWrenchAxes = 6;
 	static constexpr int NumFaces = 81;
+	static constexpr int FaceCacheSize = 4;
 	static constexpr int MaxIterations = NumFaces;
 
 	using EffectivenessMatrix = matrix::Matrix<float, MaxWrenchAxes, NumActuators>;
@@ -95,8 +96,8 @@ private:
 	static bool solveCholesky(const double matrix[NumActuators][NumActuators], const double rhs[NumActuators],
 				  double solution[NumActuators], int size);
 
-	uint8_t _warm_face{0};
-	bool _warm_state_valid{false};
+	uint8_t _face_cache[FaceCacheSize] {};
+	uint8_t _face_cache_count{0};
 };
 
 } // namespace type4_timing_bench

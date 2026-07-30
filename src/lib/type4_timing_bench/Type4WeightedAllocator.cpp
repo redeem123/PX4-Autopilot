@@ -117,7 +117,7 @@ double objectiveDifference(const Type4WeightedAllocator::Problem &problem,
 Type4WeightedAllocator::Result Type4WeightedAllocator::solve(const Problem &problem)
 {
 	Result result{};
-	result.warm_start_attempted = _warm_state_valid;
+	result.warm_start_attempted = _face_cache_count > 0;
 
 	if (!validateProblem(problem)) {
 		reset();
@@ -221,7 +221,7 @@ Type4WeightedAllocator::Result Type4WeightedAllocator::solve(const Problem &prob
 	bool certified_solution_found = false;
 	double best_solution[NumActuators] {};
 	uint8_t best_face = 0;
-	const uint8_t first_face = result.warm_start_attempted ? _warm_face : 0;
+	const uint8_t first_face = result.warm_start_attempted ? _face_cache[0] : 0;
 
 	auto evaluate_face = [&](uint8_t face) {
 		++result.iterations;
@@ -371,8 +371,20 @@ Type4WeightedAllocator::Result Type4WeightedAllocator::solve(const Problem &prob
 
 	evaluate_face(first_face);
 
+	for (uint8_t cache_index = 1; !certified_solution_found && cache_index < _face_cache_count; ++cache_index) {
+		if (_face_cache[cache_index] != first_face) {
+			evaluate_face(_face_cache[cache_index]);
+		}
+	}
+
 	for (uint8_t face = 0; !certified_solution_found && face < NumFaces; ++face) {
-		if (face != first_face) {
+		bool already_evaluated = face == first_face;
+
+		for (uint8_t cache_index = 1; !already_evaluated && cache_index < _face_cache_count; ++cache_index) {
+			already_evaluated = face == _face_cache[cache_index];
+		}
+
+		if (!already_evaluated) {
 			evaluate_face(face);
 		}
 	}
@@ -497,16 +509,36 @@ Type4WeightedAllocator::Result Type4WeightedAllocator::solve(const Problem &prob
 		return result;
 	}
 
-	_warm_face = warm_face;
-	_warm_state_valid = true;
+	uint8_t existing_cache_index = _face_cache_count;
+
+	for (uint8_t cache_index = 0; cache_index < _face_cache_count; ++cache_index) {
+		if (_face_cache[cache_index] == warm_face) {
+			existing_cache_index = cache_index;
+			break;
+		}
+	}
+
+	const bool face_already_cached = existing_cache_index < _face_cache_count;
+	const uint8_t shifted_cache_entries = face_already_cached ? existing_cache_index
+					      : ((_face_cache_count < FaceCacheSize) ? _face_cache_count : FaceCacheSize - 1);
+
+	for (uint8_t cache_index = shifted_cache_entries; cache_index > 0; --cache_index) {
+		_face_cache[cache_index] = _face_cache[cache_index - 1];
+	}
+
+	_face_cache[0] = warm_face;
+
+	if (!face_already_cached && (_face_cache_count < FaceCacheSize)) {
+		++_face_cache_count;
+	}
+
 	result.status = Status::Success;
 	return result;
 }
 
 void Type4WeightedAllocator::reset()
 {
-	_warm_face = 0;
-	_warm_state_valid = false;
+	_face_cache_count = 0;
 }
 
 double Type4WeightedAllocator::calculateObjective(const Problem &problem, const ActuatorVector &solution)

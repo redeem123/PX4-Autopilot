@@ -368,6 +368,62 @@ Type4WeightedAllocator::Problem makeSequenceProblem(int sample, DeterministicRan
 	return problem;
 }
 
+Type4WeightedAllocator::Problem makeRapidlySwitchingProblem(int sample,
+		const Type4WeightedAllocator::ActuatorVector &previous_command)
+{
+	Type4WeightedAllocator::Problem problem{};
+	problem.num_axes = 4;
+	problem.regularization = 0.02f;
+	problem.axis_weight(0) = 8.f;
+	problem.axis_weight(1) = 8.f;
+	problem.axis_weight(2) = 1.f;
+	problem.axis_weight(3) = 4.f;
+
+	constexpr float Effectiveness[4][4] {
+		{-1.f, 1.f, 1.f, -1.f},
+		{1.f, -1.f, 1.f, -1.f},
+		{1.f, 1.f, -1.f, -1.f},
+		{1.f, 1.f, 1.f, 1.f},
+	};
+
+	for (int axis = 0; axis < problem.num_axes; ++axis) {
+		for (int actuator = 0; actuator < Type4WeightedAllocator::NumActuators; ++actuator) {
+			problem.effectiveness(axis, actuator) = Effectiveness[axis][actuator];
+		}
+	}
+
+	const float direction = (sample & 1) ? 1.f : -1.f;
+	problem.target(0) = direction * 2.1f;
+	problem.target(1) = -direction * 1.8f;
+	problem.target(2) = direction * 0.9f;
+	problem.target(3) = (sample & 2) ? 3.7f : 1.2f;
+
+	constexpr float ReachableDelta = 0.00125f / 0.5f;
+
+	for (int actuator = 0; actuator < Type4WeightedAllocator::NumActuators; ++actuator) {
+		problem.reference(actuator) = previous_command(actuator);
+		problem.lower_bound(actuator) = fmaxf(0.f, previous_command(actuator) - ReachableDelta);
+		problem.upper_bound(actuator) = fminf(1.f, previous_command(actuator) + ReachableDelta);
+	}
+
+	return problem;
+}
+
+uint8_t activeFace(const Type4WeightedAllocator::Result &result)
+{
+	uint8_t face = 0;
+	uint8_t multiplier = 1;
+
+	for (int actuator = 0; actuator < Type4WeightedAllocator::NumActuators; ++actuator) {
+		const uint8_t state = (result.upper_active_mask & (1u << actuator)) ? 2u
+				      : ((result.lower_active_mask & (1u << actuator)) ? 1u : 0u);
+		face += state * multiplier;
+		multiplier *= 3;
+	}
+
+	return face;
+}
+
 void expectOracleMatch(const Type4WeightedAllocator::Result &actual, const OracleResult &oracle)
 {
 	ASSERT_TRUE(oracle.valid);
@@ -428,6 +484,62 @@ TEST(Type4WeightedAllocatorOracleTest, DeterministicMovingSequenceMatchesExhaust
 	EXPECT_GT(warm_transitions, 0);
 
 	Type4WeightedAllocator repeated_allocator;
+
+	for (int sample = 0; sample < SampleCount; ++sample) {
+		const auto repeated = repeated_allocator.solve(problems[sample]);
+		const auto &first = first_results[sample];
+		EXPECT_EQ(repeated.status, first.status);
+		EXPECT_EQ(repeated.solution, first.solution);
+		EXPECT_EQ(repeated.lower_active_mask, first.lower_active_mask);
+		EXPECT_EQ(repeated.upper_active_mask, first.upper_active_mask);
+		EXPECT_EQ(repeated.iterations, first.iterations);
+		EXPECT_EQ(repeated.faces_evaluated, first.faces_evaluated);
+		EXPECT_EQ(repeated.linear_solves, first.linear_solves);
+		EXPECT_EQ(repeated.warm_start_attempted, first.warm_start_attempted);
+		EXPECT_EQ(repeated.warm_start_hit, first.warm_start_hit);
+	}
+}
+
+TEST(Type4WeightedAllocatorOracleTest, RecentFacesBoundRapidlySwitchingSearch)
+{
+	constexpr int SampleCount = 64;
+	constexpr uint8_t ExpectedFaces[4] {68, 52, 77, 79};
+	Type4WeightedAllocator allocator;
+	Type4WeightedAllocator repeated_allocator;
+	Type4WeightedAllocator::ActuatorVector previous_command{};
+	std::vector<Type4WeightedAllocator::Problem> problems;
+	std::vector<Type4WeightedAllocator::Result> first_results;
+	problems.reserve(SampleCount);
+	first_results.reserve(SampleCount);
+
+	for (int actuator = 0; actuator < Type4WeightedAllocator::NumActuators; ++actuator) {
+		previous_command(actuator) = 0.5f;
+	}
+
+	for (int sample = 0; sample < SampleCount; ++sample) {
+		const auto problem = makeRapidlySwitchingProblem(sample, previous_command);
+		const OracleResult oracle = solveExhaustiveOracle(problem);
+		const auto actual = allocator.solve(problem);
+		expectOracleMatch(actual, oracle);
+		EXPECT_TRUE(actual.solution.isAllFinite());
+		EXPECT_TRUE(std::isfinite(actual.objective));
+		EXPECT_LE(actual.primal_residual_inf, 1e-4);
+		EXPECT_LE(actual.normalized_kkt_residual_inf, 1e-4);
+		EXPECT_GE(actual.faces_evaluated, 1);
+		EXPECT_LE(actual.faces_evaluated, Type4WeightedAllocator::MaxIterations);
+		EXPECT_EQ(actual.faces_evaluated, actual.iterations);
+		EXPECT_LE(actual.linear_solves, actual.faces_evaluated);
+		EXPECT_EQ(activeFace(actual), ExpectedFaces[sample % 4]);
+
+		if (sample >= 4) {
+			EXPECT_TRUE(actual.warm_start_attempted);
+			EXPECT_LE(actual.faces_evaluated, Type4WeightedAllocator::FaceCacheSize);
+		}
+
+		problems.push_back(problem);
+		first_results.push_back(actual);
+		previous_command = actual.solution;
+	}
 
 	for (int sample = 0; sample < SampleCount; ++sample) {
 		const auto repeated = repeated_allocator.solve(problems[sample]);

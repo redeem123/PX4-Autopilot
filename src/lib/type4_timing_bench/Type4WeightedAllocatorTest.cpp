@@ -76,6 +76,14 @@ void expectValidResult(const Type4WeightedAllocator::Result &result, double kkt_
 	EXPECT_FALSE(result.warm_start_hit && !result.warm_start_attempted);
 }
 
+void setIdentityTargetForFace(Type4WeightedAllocator::Problem &problem, uint8_t face)
+{
+	for (int actuator = 0; actuator < Type4WeightedAllocator::NumActuators; ++actuator) {
+		problem.target(actuator) = (face % 3 == 1) ? -4.f : ((face % 3 == 2) ? 4.f : 0.f);
+		face /= 3;
+	}
+}
+
 } // namespace
 
 TEST(Type4WeightedAllocatorTest, InteriorIdentitySolution)
@@ -777,6 +785,33 @@ TEST(Type4WeightedAllocatorTest, ActiveFaceTransitionsAreBoundedAndWarm)
 	EXPECT_FALSE(dropped.warm_start_hit);
 	EXPECT_GT(dropped.iterations, 1);
 	EXPECT_EQ(dropped.upper_active_mask & 1u, 0u);
+}
+
+TEST(Type4WeightedAllocatorTest, PromotingRecentFaceDoesNotDuplicateCacheEntry)
+{
+	Type4WeightedAllocator allocator;
+	auto problem = baseProblem();
+
+	for (int axis = 0; axis < Type4WeightedAllocator::NumActuators; ++axis) {
+		problem.effectiveness(axis, axis) = 1.f;
+	}
+
+	for (const uint8_t face : {68u, 52u, 77u, 79u}) {
+		setIdentityTargetForFace(problem, face);
+		expectValidResult(allocator.solve(problem));
+	}
+
+	allocator.reset();
+
+	for (const uint8_t face : {68u, 52u, 68u}) {
+		setIdentityTargetForFace(problem, face);
+		expectValidResult(allocator.solve(problem));
+	}
+
+	setIdentityTargetForFace(problem, 77);
+	const auto result = allocator.solve(problem);
+	expectValidResult(result);
+	EXPECT_EQ(result.faces_evaluated, 78);
 }
 
 TEST(Type4WeightedAllocatorTest, ChangedBoundsInvalidateOldFaceWithoutStaleState)
